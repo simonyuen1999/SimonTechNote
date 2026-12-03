@@ -1,0 +1,20 @@
+# Native build outputs
+/primes_1_to_100
+/primes_1_to_100_rust
+/primes_1_to_100_go
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+
+# PyInstaller output
+build/
+dist/
+*.app
+
+# Local Python environments
+.venv/
+venv/
+
+# macOS metadata
+.DS_Store
