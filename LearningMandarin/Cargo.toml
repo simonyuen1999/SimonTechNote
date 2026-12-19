@@ -1,0 +1,22 @@
+[package]
+name = "LearningMandarin"
+version = "0.1.0"
+edition = "2024"
+description = "Paste a Chinese sentence and see Pinyin, characters, and tone contours."
+
+[dependencies]
+avspeechsynthesizer-rs = "0.5.0"
+character_converter = "2.1.5"
+pinyin_pro = "3.29.4"
+rust-glass = "0.4.0"
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[lib]
+name = "learning_mandarin"
+path = "src/lib.rs"
+
+[[bin]]
+name = "LearningMandarin"
+path = "src/main.rs"

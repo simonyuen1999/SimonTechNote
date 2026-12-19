@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["apps/*"]
+
+[workspace.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rust-glass = "0.4.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[package]
+name = "rust-glass-launcher"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rust-glass.workspace = true
+
+# The GUI framework loads and shapes system fonts. Optimize dependencies in
+# debug builds so `cargo run` stays responsive.
+[profile.dev.package."*"]
+opt-level = 3

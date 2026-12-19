@@ -1,0 +1,20 @@
+# Cargo and app build outputs
+/target/
+/dist/
+*.app/
+*.dmg
+*.zip
+*.exe
+
+# Generated preview screenshots (regenerate with examples/preview.rs)
+/preview.png
+/preview-dark-en.png
+*.ppm
+
+# Generated app icon files (regenerate with scripts/make_icon.py)
+/assets/AppIcon.icns
+/assets/AppIcon-preview.png
+/assets/AppIcon.iconset/
+
+# Local OS/editor noise
+.DS_Store
