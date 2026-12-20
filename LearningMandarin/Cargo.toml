@@ -5,10 +5,16 @@ edition = "2024"
 description = "Paste a Chinese sentence and see Pinyin, characters, and tone contours."
 
 [dependencies]
-avspeechsynthesizer-rs = "0.5.0"
 character_converter = "2.1.5"
 pinyin_pro = "3.29.4"
 rust-glass = "0.4.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+avspeechsynthesizer-rs = "0.5.0"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Media_Speech", "Win32_System_Com"] }
+windows-core = "0.62.2"
 
 [profile.dev.package."*"]
 opt-level = 3

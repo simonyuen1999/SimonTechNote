@@ -2,7 +2,7 @@
 
 mod i18n;
 mod pinyin;
-mod speech;
+pub mod speech;
 
 pub use i18n::Language;
 
@@ -17,7 +17,7 @@ use pinyin::{
     MAX_CHARS, Punctuation, Token, Tone, build_sentence, column_speech_texts,
     punctuation_for_range, sentence_ranges, truncate_chars,
 };
-use speech::{SpeechEngine, SpeechNotice, sentence_ssml, single_ssml, utterance_pitch};
+use speech::{SpeechEngine, SpeechNotice, SpeechSpeed, UtteranceId};
 
 const COLUMNS: usize = 12;
 const CELL_HEIGHT: f32 = 104.0;
@@ -32,9 +32,8 @@ enum PlayMode {
 }
 
 struct Playback {
-    /// Unique, near-inaudible pitch multiplier. It identifies the utterance in
-    /// delegate events, whose speech string is the resolved plain text.
-    pitch: f32,
+    /// Identifies every utterance belonging to this playback run.
+    utterance: UtteranceId,
     mode: PlayMode,
     /// First column of this utterance.
     token_start: usize,
@@ -73,6 +72,8 @@ pub struct ToneTableApp {
     selected_voice: usize,
     speed: usize,
     engine: SpeechEngine,
+    /// Cycles through 1,000 utterance ids. macOS carries that id in a tiny
+    /// pitch multiplier; Windows matches SAPI stream numbers to it.
     generation: u64,
     playback: Option<Playback>,
     pending_click: Option<PendingClick>,
@@ -182,12 +183,17 @@ impl ToneTableApp {
         changed
     }
 
-    fn prosody_rate(&self) -> &'static str {
+    fn speech_speed(&self) -> SpeechSpeed {
         match self.speed {
-            0 => "80%",
-            1 => "125%",
-            _ => "160%",
+            0 => SpeechSpeed::Slow,
+            1 => SpeechSpeed::Normal,
+            _ => SpeechSpeed::Fast,
         }
+    }
+
+    fn next_utterance_id(&mut self) -> UtteranceId {
+        self.generation = (self.generation + 1) % 1_000;
+        UtteranceId::new(self.generation)
     }
 
     fn halt_speech(&mut self) {
@@ -267,23 +273,19 @@ impl ToneTableApp {
             self.status = self.language.no_voice().into();
             return;
         };
-        self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
         let punctuation = punctuation_for_range(&self.punctuation, start, end);
-        let prosody = self.prosody_rate();
-        let (ssml, sequence) = if self.sync_cursor {
+        let (first_column, sequence) = if self.sync_cursor {
             let texts = column_speech_texts(&self.tokens[start..end], &punctuation);
             let Some(first) = texts.first() else {
                 self.status = self.language.nothing_to_read().into();
                 return;
             };
-            let first_ssml = single_ssml(first, prosody);
-            (first_ssml, Some(ColumnSequence { texts, next: 1 }))
+            (Some(first.clone()), Some(ColumnSequence { texts, next: 1 }))
         } else {
-            let natural = sentence_ssml(&self.tokens[start..end], &punctuation, prosody);
-            (natural, None)
+            (None, None)
         };
-        let pitch = utterance_pitch(generation);
+        let utterance = self.next_utterance_id();
+        let speed = self.speech_speed();
         let active_cursor = if self.sync_cursor {
             start
         } else {
@@ -292,13 +294,23 @@ impl ToneTableApp {
         self.sentence_return = self.sync_cursor.then_some(return_cursor);
         self.cursor = Some(active_cursor);
         self.halt_speech();
-        match self
-            .engine
-            .speak_ssml(&ssml, &voice.voice, pitch, self.language)
-        {
+        let spoken = match first_column.as_deref() {
+            Some(text) => self
+                .engine
+                .speak_column(text, speed, &voice, utterance, self.language),
+            None => self.engine.speak_sentence(
+                &self.tokens[start..end],
+                &punctuation,
+                speed,
+                &voice,
+                utterance,
+                self.language,
+            ),
+        };
+        match spoken {
             Ok(()) => {
                 self.playback = Some(Playback {
-                    pitch,
+                    utterance,
                     mode: PlayMode::Sentence,
                     token_start: start,
                     sequence,
@@ -323,20 +335,18 @@ impl ToneTableApp {
             self.status = self.language.no_voice().into();
             return;
         };
-        self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
-        let ssml = single_ssml(&token.text, self.prosody_rate());
-        let pitch = utterance_pitch(generation);
+        let utterance = self.next_utterance_id();
+        let speed = self.speech_speed();
         self.sentence_return = None;
         self.cursor = Some(index);
         self.halt_speech();
         match self
             .engine
-            .speak_ssml(&ssml, &voice.voice, pitch, self.language)
+            .speak_column(&token.text, speed, &voice, utterance, self.language)
         {
             Ok(()) => {
                 self.playback = Some(Playback {
-                    pitch,
+                    utterance,
                     mode: PlayMode::Single,
                     token_start: index,
                     sequence: None,
@@ -354,7 +364,7 @@ impl ToneTableApp {
 
     /// Take the next column of the current sentence, setting the cursor before
     /// the caller starts its tone.
-    fn take_next_column(&mut self) -> Option<(f32, usize, String)> {
+    fn take_next_column(&mut self) -> Option<(UtteranceId, usize, String)> {
         let next = {
             let playback = self.playback.as_mut()?;
             let sequence = playback.sequence.as_mut()?;
@@ -364,7 +374,7 @@ impl ToneTableApp {
             let local = sequence.next;
             sequence.next += 1;
             (
-                playback.pitch,
+                playback.utterance,
                 playback.token_start + local,
                 sequence.texts[local].clone(),
             )
@@ -377,15 +387,15 @@ impl ToneTableApp {
     /// finished. The cursor is set before the next tone starts.
     fn handle_notices(&mut self) {
         for notice in self.engine.drain_notices() {
-            let SpeechNotice::Finished { pitch } = notice;
+            let SpeechNotice::Finished { utterance } = notice;
             let matches = self
                 .playback
                 .as_ref()
-                .is_some_and(|playback| playback.pitch == pitch);
+                .is_some_and(|playback| playback.utterance == utterance);
             if !matches {
                 continue;
             }
-            if let Some((pitch, _token_index, text)) = self.take_next_column() {
+            if let Some((utterance, _token_index, text)) = self.take_next_column() {
                 let Some(voice) = self.voice().cloned() else {
                     self.status = self.language.no_voice().into();
                     self.playback = None;
@@ -394,10 +404,10 @@ impl ToneTableApp {
                     }
                     continue;
                 };
-                let ssml = single_ssml(&text, self.prosody_rate());
+                let speed = self.speech_speed();
                 if let Err(error) =
                     self.engine
-                        .speak_ssml(&ssml, &voice.voice, pitch, self.language)
+                        .speak_column(&text, speed, &voice, utterance, self.language)
                 {
                     self.status = error;
                     self.playback = None;
@@ -872,7 +882,7 @@ mod tests {
 
     fn sentence_playback(token_start: usize) -> Playback {
         Playback {
-            pitch: 1.0,
+            utterance: UtteranceId::new(1),
             mode: PlayMode::Sentence,
             token_start,
             sequence: None,
@@ -882,7 +892,7 @@ mod tests {
     fn sequence_playback(token_start: usize, token_end: usize) -> Playback {
         let total = token_end - token_start;
         Playback {
-            pitch: 1.0,
+            utterance: UtteranceId::new(1),
             mode: PlayMode::Sentence,
             token_start,
             sequence: Some(ColumnSequence {
@@ -893,14 +903,14 @@ mod tests {
     }
 
     #[test]
-    fn speed_buttons_map_to_the_expected_prosody_rates() {
+    fn speed_buttons_map_to_the_shared_speech_speeds() {
         let mut app = ToneTableApp::with_input("你好".into()).unwrap();
         app.speed = 0;
-        assert_eq!(app.prosody_rate(), "80%");
+        assert_eq!(app.speech_speed(), SpeechSpeed::Slow);
         app.speed = 1;
-        assert_eq!(app.prosody_rate(), "125%");
+        assert_eq!(app.speech_speed(), SpeechSpeed::Normal);
         app.speed = 2;
-        assert_eq!(app.prosody_rate(), "160%");
+        assert_eq!(app.speech_speed(), SpeechSpeed::Fast);
     }
 
     #[test]
@@ -968,8 +978,9 @@ mod tests {
         app.cursor = Some(2);
         app.sentence_return = None;
         app.playback = Some(sentence_playback(0));
-        app.engine
-            .push_notice_for_test(SpeechNotice::Finished { pitch: 1.0 });
+        app.engine.push_notice_for_test(SpeechNotice::Finished {
+            utterance: UtteranceId::new(1),
+        });
         app.handle_notices();
         assert!(app.playback.is_none());
         assert_eq!(app.cursor, Some(2));
@@ -981,8 +992,9 @@ mod tests {
         app.cursor = Some(3);
         app.sentence_return = Some(1);
         app.playback = Some(sequence_playback(0, 4));
-        app.engine
-            .push_notice_for_test(SpeechNotice::Finished { pitch: 1.0 });
+        app.engine.push_notice_for_test(SpeechNotice::Finished {
+            utterance: UtteranceId::new(1),
+        });
         app.handle_notices();
         assert!(app.playback.is_none());
         assert_eq!(app.cursor, Some(1));
@@ -993,12 +1005,97 @@ mod tests {
         let mut app = ToneTableApp::with_input("你好世界。".into()).unwrap();
         app.cursor = Some(2);
         app.playback = Some(Playback {
-            pitch: 1.0,
+            utterance: UtteranceId::new(1),
             mode: PlayMode::Single,
             token_start: 2,
             sequence: None,
         });
         app.stop_playback();
         assert_eq!(app.cursor, Some(2));
+    }
+
+    #[cfg(target_os = "windows")]
+    fn pump_until(
+        app: &mut ToneTableApp,
+        timeout: Duration,
+        mut done: impl FnMut(&ToneTableApp) -> bool,
+    ) {
+        let started = std::time::Instant::now();
+        loop {
+            app.handle_notices();
+            if done(app) {
+                return;
+            }
+            assert!(
+                started.elapsed() < timeout,
+                "timed out waiting for real speech playback to advance"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    #[ignore = "requires an audible Windows desktop session with a Mandarin voice"]
+    fn sapi_sync_cursor_waits_for_each_column_and_restores() {
+        let _speaker = crate::speech::SPEECH_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut app = ToneTableApp::with_input("今天天气很好。".into()).unwrap();
+        app.speed = 2; // Fast keeps this integration test shorter.
+        app.cursor = Some(4);
+        app.play_sentence();
+        assert_eq!(app.cursor, Some(0));
+        assert!(app.playback.as_ref().unwrap().sequence.is_some());
+
+        for expected in 1..=5 {
+            pump_until(&mut app, Duration::from_secs(8), |app| {
+                app.cursor == Some(expected) && app.playback.is_some()
+            });
+        }
+        pump_until(&mut app, Duration::from_secs(8), |app| {
+            app.playback.is_none()
+        });
+        assert_eq!(app.cursor, Some(4), "the pre-sentence cursor is restored");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    #[ignore = "requires an audible Windows desktop session with a Mandarin voice"]
+    fn sapi_natural_sentence_keeps_cursor_and_stop_restores_sync_cursor() {
+        let _speaker = crate::speech::SPEECH_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut app = ToneTableApp::with_input("今天天气很好。".into()).unwrap();
+        app.sync_cursor = false;
+        app.speed = 2;
+        app.cursor = Some(2);
+        app.play_sentence();
+        assert_eq!(app.cursor, Some(2));
+        assert!(app.playback.as_ref().unwrap().sequence.is_none());
+        pump_until(&mut app, Duration::from_secs(10), |app| {
+            app.playback.is_none()
+        });
+        assert_eq!(
+            app.cursor,
+            Some(2),
+            "natural playback leaves the cursor alone"
+        );
+
+        app.sync_cursor = true;
+        app.speed = 0;
+        app.cursor = Some(3);
+        app.play_sentence();
+        assert_eq!(app.cursor, Some(0));
+        std::thread::sleep(Duration::from_millis(200));
+        app.stop_playback();
+        assert_eq!(app.cursor, Some(3));
+        assert!(app.playback.is_none());
+        std::thread::sleep(Duration::from_millis(400));
+        app.handle_notices();
+        assert!(
+            app.playback.is_none() && app.cursor == Some(3),
+            "a cancelled column must not advance or restore the cursor again"
+        );
     }
 }

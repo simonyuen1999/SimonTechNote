@@ -10,6 +10,8 @@ dependencies = [
  "character_converter",
  "pinyin_pro",
  "rust-glass",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]

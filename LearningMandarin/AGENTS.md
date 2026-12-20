@@ -2,9 +2,9 @@
 
 Read these before changing the app:
 
-1. [`README.md`](README.md) — user-visible behavior and the macOS build.
-2. [`WINDOWS.md`](WINDOWS.md) — the full product requirements, the Windows port
-   plan, and how to build on Windows.
+1. [`README.md`](README.md) — user-visible behavior and build/run instructions.
+2. [`WINDOWS.md`](WINDOWS.md) — the full product requirements, shared speech
+   architecture and Windows build/test instructions.
 3. [`scripts/make-app.sh`](scripts/make-app.sh), [`Info.plist`](Info.plist) and
    [`assets/AppIcon.icns`](assets/AppIcon.icns) — macOS packaging only.
 
@@ -14,11 +14,15 @@ Read these before changing the app:
   [`avspeechsynthesizer-rs`](https://crates.io/crates/avspeechsynthesizer-rs)
   (AVSpeechSynthesizer and a Swift bridge). The release bundle is built with
   `scripts/make-app.sh`.
-- **Windows:** **not yet buildable.** The UI (`rust-glass` supports Windows),
-  the tokenizer and Pinyin code are portable, but `src/speech.rs` is a macOS
-  implementation and the bundle/signing scripts are macOS-only. Do not claim a
-  Windows build works until a Windows speech backend has been implemented and
-  tested. Follow [`WINDOWS.md`](WINDOWS.md).
+- **Windows:** builds and runs using the same Rust-Glass UI and shared
+  cursor/playback code. `src/speech/windows.rs` uses local SAPI `ISpVoice`;
+  `scripts/build-windows.ps1` is the Windows packaging path. The real-speech
+  tests are ignored in the default suite and are run separately on a machine
+  with an audible Mandarin SAPI voice. Follow [`WINDOWS.md`](WINDOWS.md).
+- **Shared speech layer:** `src/speech/mod.rs` holds the platform-neutral API,
+  voice labels, notices, utterance ids and natural-sentence text assembly.
+  `src/speech/macos.rs` and `src/speech/windows.rs` are selected by `cfg`;
+  both are compiled into only their own platform's binary.
 
 ## Behavior that must not regress
 
@@ -59,6 +63,13 @@ points:
 - Split the speech layer by platform (for example `src/speech/macos.rs` and
   `src/speech/windows.rs`) and gate dependencies in `Cargo.toml` with
   `cfg(target_os = ...)`. Keep the macOS implementation working.
+- Run `cargo test` for the platform-neutral/state-machine checks. On Windows,
+  `cargo test -- --ignored --test-threads=1 --nocapture` runs the real local
+  speech checks and needs an audible desktop and a Mandarin SAPI voice.
+- In a Low-integrity automated workspace, executables built directly by Cargo
+  inherit that label and cannot reach SAPI audio outputs (`0x8004503A`). Run
+  `scripts/build-windows.ps1` before audio testing: it repairs the label on the
+  release and packaged executables.
 - Do not remove the macOS build, `Info.plist` or `make-app.sh`; add a separate
   Windows build/packaging path.
 - A Windows machine needs Rust's MSVC toolchain, Visual Studio Build Tools with
