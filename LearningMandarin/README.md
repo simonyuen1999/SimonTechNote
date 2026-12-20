@@ -144,8 +144,10 @@ the speech architecture, the real-speech tests and the full Windows checklist.
 
 If the project directory was created inside a Low-integrity Windows sandbox, its
 executables inherit that label and SAPI cannot reach the speakers (error
-`0x8004503A`). The packaging script detects that label and resets both built
-executables to normal (Medium) integrity, so launch the packaged copy after running it.
+`0x8004503A`). The packaging script detects that label and resets the build and
+package directories and executables to normal (Medium) integrity. After running it
+once, both `cargo run --release --locked` and the packaged executable use a
+normal-integrity process, and later Cargo relinks inherit Medium from `target\release`.
 
 The real-speech tests are ignored by the ordinary test run because they need an audible
 desktop and a Mandarin voice. They cover all three speeds, natural sentences,
@@ -432,6 +434,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1
 `dist\LearningMandarin-windows\LearningMandarin.exe`。Windows 不需要 `.app`、`Info.plist`、
 Swift 編譯器或 `make-app.sh`。完整語音架構、真實語音測試及 Windows 檢查清單見
 [`WINDOWS.md`](WINDOWS.md)。（原文以英文撰寫。）
+
+如果專案目錄是在低完整性（Low integrity）的 Windows 沙箱中建立，建置產物會繼承該
+標籤，導致 SAPI 無法存取音訊輸出（錯誤 `0x8004503A`）。封裝指令碼會把建置及封裝
+目錄與執行檔修正為一般（Medium）完整性；執行一次後，`cargo run --release --locked`
+及封裝執行檔都會以一般完整性啟動，日後 Cargo 重新連結的執行檔也會繼承 Medium。
 
 真實語音測試需要可播放聲音的桌面及普通話語音，因此一般測試不會執行：
 

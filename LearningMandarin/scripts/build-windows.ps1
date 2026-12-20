@@ -9,7 +9,10 @@ if ($env:OS -ne 'Windows_NT') {
 }
 
 function Set-NormalIntegrityIfNeeded {
-    param([Parameter(Mandatory = $true)][string]$Path)
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [switch]$Directory
+    )
 
     # Files built inside a Low-integrity sandbox/workspace inherit that label.
     # Windows would then launch the app at Low integrity too, hiding SAPI's
@@ -24,13 +27,14 @@ function Set-NormalIntegrityIfNeeded {
         if ($LASTEXITCODE -ne 0) {
             throw "Could not grant the current user control of the build output: $Path"
         }
-        & icacls.exe $Path /setintegritylevel Medium | Out-Null
+        $level = if ($Directory) { '(OI)(CI)Medium' } else { 'Medium' }
+        & icacls.exe $Path /setintegritylevel $level | Out-Null
         if ($LASTEXITCODE -ne 0) {
-            throw "Could not give the executable a normal Windows integrity level: $Path"
+            throw "Could not give the build output a normal Windows integrity level: $Path"
         }
         $acl = (& icacls.exe $Path 2>&1 | Out-String)
         if ($acl -match 'Low Mandatory Level') {
-            throw "The executable is still marked Low integrity: $Path"
+            throw "The build output is still marked Low integrity: $Path"
         }
     }
 }
@@ -38,6 +42,15 @@ function Set-NormalIntegrityIfNeeded {
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 Push-Location -LiteralPath $repoRoot
 try {
+    # Repair the directories before Cargo links again. Otherwise a newly linked
+    # target\release\LearningMandarin.exe inherits Low integrity again and
+    # `cargo run --release` fails even though the packaged copy works.
+    $targetDir = Join-Path $repoRoot 'target'
+    $releaseDir = Join-Path $targetDir 'release'
+    New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
+    Set-NormalIntegrityIfNeeded -Path $targetDir -Directory
+    Set-NormalIntegrityIfNeeded -Path $releaseDir -Directory
+
     & cargo build --release --locked
     if ($LASTEXITCODE -ne 0) {
         throw "cargo build failed with exit code $LASTEXITCODE"
@@ -51,10 +64,11 @@ try {
 
     # dist/ is generated output and is not tracked (see .gitignore).
     $package = Join-Path $repoRoot 'dist\LearningMandarin-windows'
-    if (Test-Path -LiteralPath $package) {
-        Remove-Item -LiteralPath $package -Recurse -Force
-    }
     New-Item -ItemType Directory -Path $package -Force | Out-Null
+    Set-NormalIntegrityIfNeeded -Path $package -Directory
+    # Clear old package contents without deleting the folder itself: Explorer
+    # or a terminal may legitimately have the folder open.
+    Get-ChildItem -LiteralPath $package -Force | Remove-Item -Recurse -Force
     $packagedBinary = Join-Path $package 'LearningMandarin.exe'
     Copy-Item -LiteralPath $binary -Destination $packagedBinary
     Set-NormalIntegrityIfNeeded -Path $packagedBinary

@@ -196,9 +196,11 @@ commands.
 
 `cargo build --release` produces `target\release\LearningMandarin.exe`.
 `scripts/build-windows.ps1` runs that same Cargo build and copies the executable to
-`dist\LearningMandarin-windows\LearningMandarin.exe`. It also repairs an inherited
-Low mandatory-integrity label on both executables when the project was created in a
-Low-integrity automated workspace; this is required for SAPI to see audio outputs.
+`dist\LearningMandarin-windows\LearningMandarin.exe`. It also repairs inherited Low
+mandatory-integrity labels on `target`, `target\release`, the package directory and
+the executables when the project was created in a Low-integrity automated workspace.
+The repaired directories let later Cargo relinks inherit Medium integrity, so both
+`cargo run --release --locked` and the packaged executable can use SAPI audio.
 `scripts/make-app.sh`,
 `Info.plist`, codesigning and `.icns` remain macOS-only and are never required on
 Windows. A Windows `.ico`, manifest or installer is optional future packaging work.
@@ -318,9 +320,13 @@ audio outputs from them, so `Speak` fails with `SPERR_NOT_FOUND`
 desktop session or use a normal-integrity copy when doing real audio checks.
 `scripts/build-windows.ps1` detects a Low-labelled release or packaged executable,
 grants the signed-in user control of that artifact, and resets its label to Medium.
+It also gives the `target`, `target\release` and package directories an inheritable
+Medium label. A freshly linked `target\release\LearningMandarin.exe` from
+`cargo run --release --locked` can therefore run at Medium as well; the label, not
+the executable contents, is the difference.
 `cargo test` does not play audio; the real-speech tests need that same normal
-integrity. If you rebuild with raw `cargo build` inside a Low-labelled workspace,
-rerun `scripts/build-windows.ps1` before launching the app for audio.
+integrity. If `target` is deleted or recreated in a Low-labelled workspace, rerun
+`scripts/build-windows.ps1` once to restore the inheritable Medium label.
 
 ## 5. Testing on Windows
 

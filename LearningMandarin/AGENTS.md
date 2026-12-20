@@ -68,8 +68,9 @@ points:
   speech checks and needs an audible desktop and a Mandarin SAPI voice.
 - In a Low-integrity automated workspace, executables built directly by Cargo
   inherit that label and cannot reach SAPI audio outputs (`0x8004503A`). Run
-  `scripts/build-windows.ps1` before audio testing: it repairs the label on the
-  release and packaged executables.
+  `scripts/build-windows.ps1` before audio testing: it repairs the labels on the
+  build/package directories and executables, so later Cargo relinks and packaged
+  copies inherit Medium integrity.
 - Do not remove the macOS build, `Info.plist` or `make-app.sh`; add a separate
   Windows build/packaging path.
 - A Windows machine needs Rust's MSVC toolchain, Visual Studio Build Tools with

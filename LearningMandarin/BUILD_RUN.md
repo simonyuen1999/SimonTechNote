@@ -103,9 +103,12 @@ The script does the following:
 3. Recreates `dist\LearningMandarin-windows`.
 4. Copies the executable to `dist\LearningMandarin-windows\LearningMandarin.exe`.
 5. If the workspace or an executable has inherited a **Low** Windows mandatory
-   integrity label, resets the release and packaged executables to normal
-   **Medium** integrity. This is necessary because Windows hides SAPI audio
-   outputs from a Low-integrity process.
+   integrity label, gives the `target`, `target\release` and package directories an
+   inheritable normal **Medium** integrity label and resets the executables. This
+   is necessary because Windows hides SAPI audio outputs from a Low-integrity
+   process. After this repair, both `cargo run --release --locked` (which launches
+   `target\release\LearningMandarin.exe`) and the packaged copy use Medium
+   integrity, and later Cargo relinks inherit Medium from `target\release`.
 
 The package contents are:
 
@@ -187,14 +190,18 @@ Authenticode certificate.
 If `Speech failed to start: 0x8004503A` appears, Windows cannot reach a SAPI audio
 output. First launch from a normal desktop session, not a Low-integrity sandbox or
 automated workspace, and make sure the packaged executable was built with
-`scripts/build-windows.ps1`. To inspect its integrity label:
+`scripts/build-windows.ps1`. Running the packaging script once repairs both
+`target\release\LearningMandarin.exe` (used by `cargo run --release --locked`) and
+the packaged executable; the two files can otherwise differ only because they were
+written at different times or inherited different integrity labels. To inspect the
+label of the Cargo-run executable:
 
 ```powershell
-icacls '.\LearningMandarin.exe' | Select-String 'Mandatory Label'
+icacls '.\target\release\LearningMandarin.exe' | Select-String 'Mandatory Label'
 ```
 
-The packaged executable should be at Medium integrity (or have no Low label). Then
-check that a Mandarin voice is installed.
+It should be at Medium integrity (or have no Low label). Then check that a Mandarin
+voice is installed.
 
 ## 3. macOS
 
