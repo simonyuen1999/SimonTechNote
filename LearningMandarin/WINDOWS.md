@@ -1,25 +1,23 @@
 # Windows port and build guide
 
-> **Current status:** this repository builds and runs on macOS. It is **not yet
-> buildable on Windows**. This file is the product contract and the porting
-> plan. If you are an agent working on Windows, read [`AGENTS.md`](AGENTS.md)
-> and [`README.md`](README.md) first, then follow this document.
+> **Current status:** macOS and Windows are implemented from one Rust-Glass
+> application. Windows speech uses the local Windows Speech API (SAPI) through
+> `ISpVoice`; macOS keeps `AVSpeechSynthesizer`.
 >
-> Do not report Windows support as working until the Windows speech backend
-> exists and `cargo test`, `cargo build --release`, and the manual checks in
-> [Testing on Windows](#testing-on-windows) have passed on a real Windows
-> machine.
+> On Windows the default tests, release build, packaging script, real-SAPI speech
+> tests and headless Rust-Glass render pass. A person should still run through the
+> interactive desktop checklist in section 5 for release QA and after future UI
+> changes. Do not assume a change is safe merely because unit tests pass.
 
 ## 1. Product requirements
 
-These are the behaviors the macOS version implements and the Windows port must
-preserve.
+These are the behaviours both platform implementations preserve.
 
 ### Input and parsing
 
-- The input is one Chinese/English passage, limited to **120 Unicode
-  characters**, counting punctuation and spaces. Input over the limit is
-  truncated and a status message is shown.
+- The input is one Chinese/English passage, limited to **120 Unicode characters**,
+  counting punctuation and spaces. Input over the limit is truncated and a status
+  message is shown.
 - Simplified and Traditional Chinese are accepted. Traditional characters are
   converted only for dictionary lookup; the original character is displayed.
 - A **column** is either:
@@ -31,10 +29,10 @@ preserve.
   in the gaps between columns, including the card's leading and trailing
   padding. Consecutive punctuation forms one gap group. Long punctuation groups
   are scaled to fit the gap.
-- `.`, `。`, `?` and `!` (plus the full-width `？` and `！`) end a sentence.
-  Other punctuation does not.
-- English punctuation and spaces separate words; for example,
-  `Hello, world!` has columns `Hello` and `world`, with `,` and `!` in gaps.
+- `.`, `。`, `?`, `!` and the full-width `？`/`！` end a sentence. Other punctuation
+  does not.
+- English punctuation and spaces separate words; for example, `Hello, world!` has
+  columns `Hello` and `world`, with `,` and `!` in gaps.
 - English words have **no Pinyin and no tone**. The whole word is the column.
 
 ### Table layout
@@ -43,287 +41,196 @@ preserve.
 - With at most 120 columns this gives at most **10 tables**. Tables do not start
   a new row at sentence boundaries; they fill continuously.
 - Each Chinese column shows, top to bottom:
-  1. Pinyin with tone mark (e.g. `jīn`)
-  2. the Chinese character (e.g. `今`)
-  3. a tone contour: flat `—`, rising `/`, dipping `∨`, falling `\`, or a dot
-     for the neutral tone
-- Pinyin/character/contour are coloured by tone: first red, second orange,
-  third green, fourth blue, neutral gray. English words use the normal
-  foreground colour.
-- Tables have an increased inter-column gap. Punctuation must never increase the
-  column count.
-- The table is **geometrically stable** while audio plays. There is no automatic
-  scrolling. A status line is always reserved so appearing/disappearing status
-  text does not shift the table.
-- The last table still has twelve columns; unused trailing columns are blank.
+  1. Pinyin with tone mark (for example `jīn`)
+  2. the Chinese character (`今`)
+  3. a tone contour: flat, rising, dipping, falling, or a dot for neutral tone
+- Pinyin, character and contour use the tone colour: first red, second orange,
+  third green, fourth blue, neutral gray. English words use the normal foreground.
+- Tables have an increased inter-column gap. Punctuation never takes a column.
+- The table stays geometrically stable while audio plays. There is no automatic
+  scrolling. The status line always keeps its height.
 
-### Cursor
+### Cursor and sentence playback
 
-- There is always a highlighted **cursor** column when there is at least one
-  column.
-- New input (or Clear) resets the cursor to the first column. Clear removes it.
-- Clicking a column selects it immediately and plays that character/word. After
-  that single sound finishes, the cursor remains on that column.
-- With **Sync Cursor ON** (the default), the cursor moves through the columns in
-  reading order during sentence playback. When the sentence finishes or is
-  stopped, the cursor returns to the position it had before the sentence playback
-  started.
-- With **Sync Cursor OFF**, sentence playback uses one natural utterance and the
-  cursor does not move during playback.
-- Double-clicking a column selects that column and plays its sentence. With Sync
-  Cursor ON the cursor returns to the clicked column when the sentence finishes;
-  with it OFF the cursor stays on the clicked column while the natural sentence
-  plays.
-- A cursor is never on punctuation, because punctuation has no column.
+- There is always a highlighted cursor when there is at least one column. New
+  input or Clear resets it to the first column; Clear removes it.
+- Clicking a column selects it immediately and plays that column. After that sound
+  finishes, the cursor remains on the column.
+- **Sync Cursor ON** (the default):
+  1. Remember the pre-sentence cursor.
+  2. Move to the sentence's first column.
+  3. Set the cursor before speaking the column.
+  4. Wait for that column's utterance to finish, then move to the next column.
+  5. Repeat through the sentence-ending punctuation, or the end of input.
+  6. Restore the remembered cursor.
+- **Sync Cursor OFF:** speak the whole sentence as **one natural utterance**; the
+  cursor does not move. Slow/Normal/Fast still changes the audio speed.
+- **Play sentence** plays the sentence containing the cursor. Double-click selects
+  a column and plays its sentence. With Sync Cursor ON the cursor returns to the
+  clicked column afterward; with it OFF it stays there.
+- **Stop** cancels a pending click and active speech. Stopping a synced sentence
+  restores its pre-sentence cursor; stopping a single word leaves the cursor on
+  that word.
+- The table and scroll position do not change during playback, and no timer is
+  used to guess cursor progress. Cursor advances only after a real finished event.
 
-### Sentence playback and Sync Cursor
+### Speed, voices, language and appearance
 
-The **Play sentence** button plays the sentence containing the cursor. The
-sentence boundaries are the `.`, `。`, `?` and `!` punctuation above. There is a
-**Sync Cursor** switch, **ON by default**.
-
-**Sync Cursor ON** — required algorithm:
-
-1. Remember the previous cursor.
-2. Move the cursor to the first column of the sentence.
-3. Set the cursor to the current column.
-4. Speak that column as one TTS utterance.
-5. Wait for that utterance to finish.
-6. Move the cursor to the next column and speak it.
-7. Repeat until the sentence-ending punctuation (or end of input if there is no
-   ending punctuation).
-8. Restore the cursor to the remembered previous position.
-
-**Sync Cursor OFF** — required behavior:
-
-- Speak the whole sentence as **one natural utterance** (not one utterance per
-  column).
-- The cursor stays on its current column throughout playback; it does not move
-  and does not need to be restored.
-- The speed setting still changes the natural sentence audio, but there is no
-  cursor/audio synchronization requirement because the cursor is stationary.
-
-Consequences:
-
-- With Sync Cursor ON, each column is a **separate utterance**. The cursor must
-  be set **before** the utterance starts, and must not advance until that
-  utterance has finished.
-- Speed controls must change the duration of each column's utterance, so the
-  cursor pace changes with Slow/Normal/Fast.
-- There must be no timer that guesses cursor progress. Use the actual finished
-  event of each utterance.
-- The sentence stops at its ending punctuation; it does not continue into the
-  next sentence.
-- A single-click word playback has the same single-utterance behavior and leaves
-  the cursor on that word.
-- Stopping a sentence with Stop restores the pre-sentence cursor when Sync
-  Cursor is ON. With Sync Cursor OFF the cursor stays put. Stopping a single word
-  leaves the cursor on that word.
-
-### Speed, voices, language, appearance
-
+- Slow, Normal and Fast must measurably change utterance duration. With Sync
+  Cursor ON, the cursor follows that same pace. macOS uses SSML prosody rates
+  80% / 125% / 160%; Windows maps the three choices to SAPI voice rates.
 - The Voice menu lists available Mandarin voices (`zh-CN` and `zh-TW`), with
-  gender and voice quality labels. Male/female support depends on the voices
-  installed on the machine.
-- Slow / Normal / Fast must affect the audio. With Sync Cursor ON the cursor
-  also follows that pace. The macOS version uses SSML prosody rates of 80% / 125%
-  / 160% per column (or per natural sentence when Sync Cursor is OFF).
-- All speech is local system speech. No network, no paid/cloud TTS, and no
-  external service.
-- The interface can be switched at runtime between Traditional Chinese and
-  English.
-- Appearance can be switched at runtime between Light and Dark.
-- Sync Cursor can be switched at runtime; it defaults to ON.
+  locale and gender labels where the platform provides them. Default preference
+  is a Mainland Chinese standard voice. Male/female availability depends on the
+  voices installed on the machine.
+- All speech is local system speech. No network, paid/cloud TTS, or external
+  service is used.
+- The interface switches at runtime between Traditional Chinese and English.
+  Appearance switches at runtime between Light and Dark. Sync Cursor switches at
+  runtime and starts ON.
 - The app starts in **Chinese interface + Dark appearance**, with Sync Cursor ON.
-- Settings are per session; nothing is persisted. There is **no save/load**.
-- The window title switches with the interface language.
+  Settings are per session and are not persisted. There is no save/load.
 
 ### Future microphone work
 
-Microphone recording is not implemented. The macOS bundle contains
-`NSMicrophoneUsageDescription` for future work. A Windows port should use the
-Windows microphone privacy model when that feature is added; it must not import
-macOS-specific permission files.
+Microphone recording is not implemented. Future Windows work must use the Windows
+microphone privacy model and capabilities; it must not depend on the macOS
+`NSMicrophoneUsageDescription` key or `Info.plist`.
 
-## 2. Current implementation and current blockers
+## 2. Implemented architecture
 
-### Already portable
+### One application, one shared speech API
 
-- The UI is [rust-glass](https://github.com/MasterKPG/rust-glass), which its
-  README lists as tested on Windows with Vulkan and DirectX 12. Its accessibility
-  support is tested with Windows UI Automation.
-- `pinyin_pro` (Pinyin/context), `character_converter`
-  (Traditional→Simplified), the tokenizer, table layout, cursor state machine,
-  and all UI controls are Rust and platform-neutral.
-- Win32 window theme switching via `winit` is cross-platform.
+The Rust-Glass GUI, table layout, tokenizer, Pinyin, translations, cursor state
+machine, `Playback` and `ColumnSequence` are shared code. The application calls
+the same speech API on both platforms:
 
-### macOS-specific today
+- `SpeechEngine::speak_column(...)` for one character or English word;
+- `SpeechEngine::speak_sentence(...)` for Sync Cursor OFF natural playback;
+- `SpeechSpeed::{Slow, Normal, Fast}` rather than platform SSML;
+- `VoiceChoice` plain metadata and a backend handle;
+- `UtteranceId` and `SpeechNotice::Finished { utterance }`;
+- `stop`, `drain_notices`, voice enumeration and default selection.
 
-- `src/speech.rs` uses `avspeechsynthesizer-rs` (AVSpeechSynthesizer plus the
-  crate's Swift bridge). It configures `AVSpeechUtterance`, SSML prosody,
-  voices, and delegate callbacks.
-- `Cargo.toml` declares `avspeechsynthesizer-rs` for every target.
-- `scripts/make-app.sh` builds a `.app` bundle with `Info.plist`,
-  `assets/AppIcon.icns`, and an ad-hoc `codesign`.
-- The app bundle path and macOS `Info.plist` keys;
-  `NSMicrophoneUsageDescription`; `.icns` icon.
-
-A Windows build currently fails because the macOS speech crate and Swift bridge
-are compiled unconditionally and because no Windows speech backend exists. The
-UI/parsing code does not need to be rewritten.
-
-## 3. Recommended porting architecture
-
-### 3.1 Make the speech API platform-neutral
-
-The application logic drives either one column at a time (Sync Cursor ON) or one
-natural sentence (Sync Cursor OFF). Move all platform-specific types behind
-`SpeechEngine`.
-
-Current relevant types in `src/speech.rs`:
-
-- `VoiceChoice` currently contains a macOS `SpeechSynthesisVoice`.
-- `SpeechEngine::{new, voices, default_voice_index, install_handler,
-  drain_notices, stop, speak_ssml}`.
-- `SpeechNotice::Finished { pitch }`; the app uses the same value as the current
-  utterance ID.
-- `single_ssml(text, prosody_rate)`; the app currently constructs SSML.
-- `sentence_ssml(tokens, punctuation, prosody_rate)`; the natural whole-sentence
-  SSML used when Sync Cursor is OFF.
-- `utterance_pitch(generation)`; the app uses it to distinguish playback events.
-
-Recommended public shape (you can rename it, but keep the behavior):
-
-- `SpeechEngine` should expose:
-  - voice enumeration/default selection;
-  - `speak_column(text, speed, voice_id, utterance_id, language)` or equivalent;
-  - stop;
-  - one finish notification per utterance.
-- `VoiceChoice` should contain plain metadata (`id`, display labels, language,
-  name, gender, quality, etc.) and an opaque backend handle or ID. The UI must
-  not depend on `SpeechSynthesisVoice`.
-- Move SSML/prosody construction into the macOS backend. The Windows backend can
-  use SAPI/WinRT rate or SSML, but the app should pass a shared
-  `SpeechSpeed::{Slow, Normal, Fast}` rather than a raw SSML string.
-- Keep the app's `Playback`/`ColumnSequence`/`take_next_column` state machine.
-  It implements "set cursor → speak column → wait for finish → advance" for Sync
-  Cursor ON. The Sync Cursor OFF path uses one utterance with no cursor movement.
-- Keep `SpeechNotice::Finished` (or rename to `UtteranceFinished`) as the only
-  signal the app needs. The current cursor does not use word/bookmark markers,
-  so the Windows backend does not need to reproduce them.
-
-### 3.2 Split speech by platform
-
-Suggested layout:
+`src/speech/mod.rs` owns this shared API, voice labels, the notice queue and
+natural-sentence text assembly. There is one copy of the application logic.
+Only the speech adapter is platform-specific:
 
 ```text
-src/speech/
-  mod.rs        # platform-neutral API, notices, labels, re-exports
-  macos.rs      # current AVSpeechSynthesizer implementation
-  windows.rs    # new Windows implementation
+src/
+  lib.rs                 shared Rust-Glass GUI, table and cursor/playback logic
+  pinyin.rs              shared tokenizer, Pinyin, punctuation and sentences
+  i18n.rs                shared interface text
+  speech/
+    mod.rs               shared speech API, labels, notices, natural text
+    macos.rs             AVSpeechSynthesizer adapter and macOS SSML
+    windows.rs           SAPI adapter
 ```
 
-Use `#[cfg(target_os = "macos")]` and `#[cfg(target_os = "windows")]` for the
-platform modules and for target-specific dependencies. Keep the macOS code
-building on macOS.
+`#[cfg(target_os = "macos")]` and `#[cfg(target_os = "windows")]` select exactly
+one backend at compile time. The GUI does not depend on either platform's speech
+types.
 
-### 3.3 Windows speech backend
+### macOS backend
 
-Use a local Windows TTS API. Two reasonable choices:
+`src/speech/macos.rs` keeps the previous Apple implementation: voice enumeration
+and macOS ordering, SSML prosody rates `80%`/`125%`/`160%`, `SpeechSynthesizer`
+events, the tiny pitch multiplier as an utterance id, and Stop via
+`AVSpeechBoundary::Immediate`. The macOS backend wraps the shared natural-sentence
+text into SSML.
 
-- **SAPI (`ISpVoice`)** — desktop speech, voice tokens, rate, SSML, completion
-  events, and COM. This is a natural match for the existing per-column finish
-  event.
-- **WinRT `Windows.Media.SpeechSynthesis.SpeechSynthesizer`** — modern Windows
-  speech, voice enumeration, `SpeakTextAsync`/`SpeakSsmlAsync`, and audio
-  playback. Requires Windows 10/11 and async handling.
+### Windows SAPI backend
 
-Whichever is chosen, it must provide:
+`src/speech/windows.rs` uses COM and `ISpVoice`:
 
-- Enumerated voices filtered by culture `zh-CN` / `zh-TW`.
-- A default selection equivalent to the macOS default (prefer a Mainland
-  Chinese standard voice).
-- The Sync Cursor switch behavior: ON = per-column sequence; OFF = natural
-  whole-sentence utterance with a stationary cursor.
-- Voice labels with name, locale, gender/quality when available; unknown gender
-  can be `Unspecified`.
-- One-utterance-per-column speech with the selected voice (Sync Cursor ON).
-- One natural whole-sentence utterance with the selected voice (Sync Cursor OFF).
-- A reliable finish notification after each utterance.
-- Stop/cancel that produces no stale finish events for a previous playback.
-- Speed mapping for Slow / Normal / Fast. SAPI `ISpVoice::SetRate` (−10..10) or
-  SSML prosody are both acceptable, but the effective duration must change.
-- Local-only synthesis, no network.
-- Chinese error messages matching the app's language handling.
+- COM is initialised as a single-threaded apartment for the lifetime of the voice.
+- `SpObjectTokenCategory` with `SPCAT_VOICES` enumerates desktop SAPI voices.
+  Attributes are read from each token's `Attributes` key. Only `zh-CN`/`zh-TW`
+  tokens are kept; `zh-HK` is not part of the current contract. The desktop
+  voice list is separate from the WinRT/OneCore list.
+- The first Mainland Chinese voice is the default after deterministic sorting;
+  if none exists, the first available Mandarin voice is used.
+- `ISpVoice::SetVoice` selects the voice. `SetRate(-3)`, `SetRate(0)`,
+  `SetRate(3)` implement Slow, Normal and Fast.
+- `ISpVoice::Speak` is called with `SPF_ASYNC | SPF_IS_NOT_XML |
+  SPF_PURGEBEFORESPEAK`. Each column is a separate call. Sync Cursor OFF sends
+  the complete natural sentence in one call.
+- `SetInterest` subscribes to `SPEI_END_INPUT_STREAM`. A small COM
+  `ISpNotifySink` wakes the Rust-Glass window through its `Waker`.
+  `drain_notices` reads SAPI's queued events on the UI thread and emits a
+  finished notice only when the event's stream number matches the active
+  utterance. Old stream numbers are ignored.
+- Stop sets the active utterance inactive and calls `Speak` with a null string
+  and `SPF_ASYNC | SPF_PURGEBEFORESPEAK`. A late EndStream for the cancelled
+  stream cannot produce a finished notice.
+- Errors use the same interface-language error prefixes as the macOS backend.
 
-Avoid the macOS `SpeechSynthesisVoice` type and avoid hard-coding voice names:
-installed voice names vary by Windows version and installed language packs.
+SAPI playback and a real audio output device are required. SAPI voices may be
+absent or may differ from the OneCore voices shown in another settings page.
+The backend's enumeration is the source of truth.
 
-### 3.4 Cargo dependencies
+### Cargo target selection
 
-Gate the speech dependencies by target, for example:
+The common dependencies are `character_converter`, `pinyin_pro` and
+`rust-glass`. The target-specific speech dependencies are:
 
 ```toml
 [target.'cfg(target_os = "macos")'.dependencies]
 avspeechsynthesizer-rs = "0.5.0"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# choose SAPI or WinRT features for the Windows speech backend
-windows = { version = "...", features = ["..."] }
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Media_Speech",
+    "Win32_System_Com",
+] }
+windows-core = "0.62.2"
 ```
 
-The exact `windows` features depend on the chosen API (COM/SAPI or WinRT speech
-and audio). Pin a version, let Cargo update `Cargo.lock`, and verify it compiles
-on Windows. Keep `character_converter`, `pinyin_pro`, and `rust-glass` as common
-dependencies.
+`windows-core` is a direct Windows-only dependency because the COM
+`#[implement(ISpNotifySink)]` expansion refers to `windows_core`. Cargo chooses
+the target section automatically; there is one manifest and one set of Cargo
+commands.
 
-### 3.5 Packaging
+### Packaging
 
-- Do not use `.app`, `Info.plist`, `codesign`, `.icns`, or `make-app.sh` on
-  Windows.
-- `cargo build --release` produces `target\release\LearningMandarin.exe`.
-- Add a Windows build script (for example `scripts/build-windows.ps1` or `.bat`)
-  if you want a one-command build.
-- A distributable build can be a standalone `.exe` plus optional installer
-  (Inno Setup, WiX Toolset, or MSIX). Keep the installer optional for
-  development.
-- Use a Windows `.ico` icon and a Windows application manifest (DPI awareness,
-  supported OS) if desired; embed or include them through a Windows build step.
-- The future microphone feature should use Windows privacy/capability settings,
-  not macOS `Info.plist` keys.
+`cargo build --release` produces `target\release\LearningMandarin.exe`.
+`scripts/build-windows.ps1` runs that same Cargo build and copies the executable to
+`dist\LearningMandarin-windows\LearningMandarin.exe`. It also repairs an inherited
+Low mandatory-integrity label on both executables when the project was created in a
+Low-integrity automated workspace; this is required for SAPI to see audio outputs.
+`scripts/make-app.sh`,
+`Info.plist`, codesigning and `.icns` remain macOS-only and are never required on
+Windows. A Windows `.ico`, manifest or installer is optional future packaging work.
+
+## 3. Files for the port
+
+- `Cargo.toml`, `Cargo.lock` — target-gated speech dependencies.
+- `src/speech/mod.rs` — shared speech API and labels.
+- `src/speech/macos.rs` — existing Apple speech code behind the shared API.
+- `src/speech/windows.rs` — SAPI backend, voice metadata and finish events.
+- `src/lib.rs` — shared playback calls updated to the speech API; UI/table code kept.
+- `examples/tts_loop.rs` — platform-neutral speech-finished event diagnostic.
+- `scripts/build-windows.ps1` — Windows release build and local package folder.
+- `README.md`, `WINDOWS.md`, `AGENTS.md` — current platform status and instructions.
+
+Do not remove the macOS backend, `make-app.sh` or `Info.plist`.
 
 ## 4. Windows build instructions
 
-### Current status
-
-**These commands are for after the port is implemented.** On the current source,
-`cargo check` on Windows will fail at the macOS speech dependency. Do not try to
-“fix” that by deleting speech; implement the backend first.
-
 ### Prerequisites
 
-- Windows 10 or 11, 64-bit, with working Vulkan or DirectX 12 graphics drivers.
-- Rust stable with the MSVC toolchain (install through `rustup`).
+- 64-bit Windows 10 or 11 with working Vulkan or DirectX 12 graphics drivers.
+- Rust stable with the MSVC toolchain (`rustup`; Rust 1.90 or later).
 - Visual Studio Build Tools with **Desktop development with C++** and the
   Windows 10/11 SDK.
-- At least one installed Mandarin speech voice (`zh-CN` or `zh-TW`).
-- Optional, for installers: Inno Setup, WiX Toolset, or MSIX tooling.
+- At least one installed Mandarin SAPI desktop voice (`zh-CN` or `zh-TW`) that is
+  usable in the signed-in user's normal desktop session.
 
-### Install Chinese speech voices
-
-Voice names vary. A typical Windows 10/11 setup is:
-
-1. **Settings → Time & Language → Language & region**.
-2. Add **Chinese (Simplified)** and/or **Chinese (Traditional)**.
-3. Install the language pack and its speech component.
-4. **Settings → Time & Language → Speech → Manage voices** and confirm a Chinese
-   voice is installed.
-5. Reload the app; the Windows backend should enumerate the available voices.
-
-The backend should filter by language and show whatever is installed rather than
-assuming a particular voice name.
-
-A quick SAPI diagnostic from PowerShell is:
+Install a voice through **Settings → Time & language → Language & region**:
+add Chinese (Simplified/Traditional), install its language and speech components,
+then confirm the voice under **Speech → Manage voices**. Reload the app after
+installing voices. A quick SAPI diagnostic in PowerShell is:
 
 ```powershell
 Add-Type -AssemblyName System.Speech
@@ -334,106 +241,120 @@ $synth.GetInstalledVoices() | ForEach-Object {
 }
 ```
 
-WinRT voices are not always identical to the legacy SAPI desktop voice list, so
-the backend's own voice-enumeration test is the source of truth.
+If `System.Speech` fails on a machine, SAPI COM can still be checked with
+`New-Object -ComObject SAPI.SpVoice` and `GetVoices()`. The app's own SAPI
+enumeration is authoritative for its Voice menu.
 
-### Build and run
+### Build, run and package
 
-From the repository root on Windows:
+From the repository root in PowerShell on Windows:
 
 ```powershell
 rustup show
-cargo test
 cargo run --release
+cargo test
 cargo build --release
+powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1
 ```
 
-The executable is:
+Outputs:
 
 ```text
 target\release\LearningMandarin.exe
+dist\LearningMandarin-windows\LearningMandarin.exe
 ```
 
-If anyone added a Windows build script, use that instead of raw Cargo commands.
-The current macOS-only `scripts/make-app.sh` is not a Windows build script.
+`scripts/build-windows.ps1` is the Windows packaging path. It does not replace
+Cargo or create a second project.
 
-### Cross-compiling from macOS
+### Automated and real-speech tests
 
-Native Windows builds are recommended. Cross-compilation is possible with a
-Windows target and the MSVC linker/support libraries, or with a tool such as
-`cargo-xwin`, but it is not a substitute for testing on Windows. In particular,
-the Windows speech backend, installed voices, and audio playback must be tested
-on Windows (or a suitable Windows environment). Do not claim it works from a
-cross-compiled binary alone.
+The ordinary suite runs on Windows without playing audio:
 
-### Tests and voice availability
+```powershell
+cargo test --locked
+```
 
-The current test suite constructs `ToneTableApp` / `SpeechEngine` in several
-tests. `SpeechEngine::new` requires at least one available Mandarin voice. On a
-fresh Windows machine with no Chinese voice installed, those tests can fail even
-though the code compiles. Either:
+The tests that actually play through SAPI are marked ignored so CI or a machine
+without speakers is not blocked. They require an audible desktop, a Mandarin voice,
+and normal-integrity audio access:
 
-- install a Chinese voice before running the tests, or
-- make `SpeechEngine::new` / the tests gracefully skip or report a clear
-  "no Mandarin voice installed" result.
+```powershell
+cargo test --locked -- --ignored --test-threads=1 --nocapture
+```
 
-The macOS suite should continue to pass after refactoring.
+They are serialized with a test-only speaker lock and cover:
+
+- real natural-sentence synthesis at Slow, Normal and Fast, asserting the measured
+  durations are distinct;
+- Stop leaving no finished notice for the cancelled utterance;
+- real-time Sync Cursor ON advancing after each column's actual finish event and
+  restoring the previous cursor;
+- Sync Cursor OFF playing one natural utterance while the cursor stays put;
+- stopping a synced sentence restoring its pre-sentence cursor;
+- an English word spoken as a column.
+
+On the Windows test machine with Microsoft Huihui Desktop, the natural-sentence
+test measured approximately 7.0 s Slow, 4.9 s Normal and 3.6 s Fast. Exact times
+depend on the installed voice and machine.
+
+Useful diagnostics:
+
+```powershell
+cargo run --locked --example tts_loop
+cargo run --locked --example preview -- "今天，我跟朋友出去玩。Hello, world!" target\preview.ppm 1180 860 zh dark
+```
+
+`tts_loop` opens a small visible probe window, speaks one column and closes when
+the finished event reaches the rust-glass event loop. `preview` renders the table
+headlessly without needing a visible desktop.
+
+### Integrity-level note for automated environments
+
+Some automation sandboxes launch executables copied from the workspace at **Low**
+mandatory integrity. Such processes can enumerate SAPI voices but Windows hides
+audio outputs from them, so `Speak` fails with `SPERR_NOT_FOUND`
+(`0x8004503A`). This is not a missing-voice error. Run the app from a normal
+desktop session or use a normal-integrity copy when doing real audio checks.
+`scripts/build-windows.ps1` detects a Low-labelled release or packaged executable,
+grants the signed-in user control of that artifact, and resets its label to Medium.
+`cargo test` does not play audio; the real-speech tests need that same normal
+integrity. If you rebuild with raw `cargo build` inside a Low-labelled workspace,
+rerun `scripts/build-windows.ps1` before launching the app for audio.
 
 ## 5. Testing on Windows
 
-At minimum, verify:
+Run these checks for release QA and after UI/audio changes:
 
-- `cargo test` passes.
-- `cargo build --release` succeeds and produces `LearningMandarin.exe`.
-- The app launches without a macOS/Swift dependency and starts with the Chinese
-  interface in Dark mode.
+- `cargo test --locked` passes.
+- `cargo test --locked -- --ignored --test-threads=1 --nocapture` passes in an
+  audible desktop session with a Mandarin voice.
+- `cargo build --release` and `scripts/build-windows.ps1` produce the executable.
+- The app launches without Swift or Apple frameworks and starts in Chinese/Dark
+  with Sync Cursor ON.
 - Paste Chinese, mixed Chinese/English, and punctuation-only/mixed punctuation.
-- Punctuation appears in gaps and never consumes columns; leading/trailing
-  punctuation is visible.
-- Chinese spaces disappear; English spaces and punctuation separate words.
-- Pinyin and tone contours appear for Chinese; English words have no Pinyin/tone.
-- New input resets the cursor to the first column.
-- Clicking a column speaks it and leaves the cursor there.
-- Play sentence with **Sync Cursor ON** starts at the cursor's sentence, moves the
-  cursor **only after** each column finishes, stops at the sentence end, and
-  restores the previous cursor.
-- Play sentence with **Sync Cursor OFF** speaks one natural utterance, leaves the
-  cursor stationary, and still honors Slow / Normal / Fast.
-- Sync Cursor defaults to ON and can be switched at runtime.
-- Slow / Normal / Fast measurably change the duration; with Sync Cursor ON the
-  cursor pace changes too.
-- Stop cancels current speech; with Sync Cursor ON it restores the pre-sentence
-  cursor, and with it OFF the cursor stays put.
-- Double-click selects a column and plays its sentence; the cursor returns to the
-  clicked column with Sync Cursor ON and stays there with it OFF.
-- Voice enumeration works for `zh-CN`/`zh-TW`; labels and gender are reasonable.
-- Language, appearance, and Sync Cursor switches work; settings are not persisted.
-- The table does not scroll or shift during playback; status changes do not move
-  the table.
-- No network calls, no save/load files, no macOS `Info.plist` dependency.
+- Punctuation appears in gaps, including leading/trailing punctuation; Chinese
+  spaces disappear; English words remain whole columns without Pinyin/tone.
+- New input resets the cursor to the first column. A single click selects and
+  speaks the column, then leaves the cursor there.
+- Play sentence with Sync Cursor ON starts at the cursor's sentence, moves cursor
+  only after each column finishes, stops at the sentence end, and restores the
+  previous cursor. No timer advances the cursor.
+- Play sentence with Sync Cursor OFF speaks one natural utterance; the cursor
+  stays put and all three speeds still change the audio.
+- Stop cancels current speech, restores the synced pre-sentence cursor, and leaves
+  a single word's cursor where it is.
+- Double-click plays the clicked column's sentence; with Sync Cursor ON it returns
+  to the clicked column, and with OFF it stays there.
+- Voice enumeration lists only available `zh-CN`/`zh-TW` voices with sensible
+  labels; every listed voice and Slow/Normal/Fast can be tried.
+- Language, appearance and Sync Cursor switches work at runtime, the window title
+  and theme follow, and settings reset on relaunch.
+- The table never scrolls or shifts during playback, and status changes do not
+  shift the table. The last table keeps its unused twelve-column grid.
+- No network, save/load files or Apple `Info.plist` are used.
 
-## 6. Files to touch for the port
-
-- `Cargo.toml` — target-specific speech dependencies.
-- `src/speech.rs` → likely `src/speech/mod.rs` + `macos.rs` + `windows.rs`.
-- `src/lib.rs` — update speech imports/calls; keep the cursor and playback state
-  machine unchanged.
-- New Windows build script under `scripts/` (suggested, not present).
-- Windows icon/manifest/installer assets (optional).
-- `WINDOWS.md` and `AGENTS.md` — update the status once Windows is tested.
-
-Do **not** delete the macOS implementation. Both platforms must keep building.
-
-## 7. Agent checklist
-
-1. Read `AGENTS.md`, `README.md`, and this file.
-2. Check the current speech API and the app's `Playback`/`ColumnSequence` flow.
-3. Refactor speech to platform-neutral types; support per-column sequence and
-   natural whole-sentence utterance, keeping finished events.
-4. Implement the Windows backend; do not use Swift/macOS APIs.
-5. Gate `avspeechsynthesizer-rs` to macOS and add the Windows dependencies.
-6. Add a Windows build path; do not use `make-app.sh` on Windows.
-7. Run the Windows tests and manual checklist.
-8. Keep the macOS build working.
-9. Update `README.md`, `WINDOWS.md`, and `AGENTS.md` to reflect actual supported
-   platforms; do not claim support earlier than the tested result.
+Automated coverage during the port included the shared unit suite, the three real
+SAPI speech tests, the window-loop waker probe and a headless Rust-Glass render
+showing the Chinese fonts, Pinyin, English word columns, punctuation gaps, voice
+label, Dark default and Sync Cursor ON.

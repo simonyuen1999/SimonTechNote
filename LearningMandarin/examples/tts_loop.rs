@@ -1,87 +1,76 @@
-//! Diagnostic: verify that AVSpeechSynthesizer delegate events reach a
-//! rust-glass/winit event loop through the app's Waker.
+//! Diagnostic: verify that a finished speech utterance reaches a
+//! rust-glass/winit event loop through the shared SpeechEngine API.
 //!
+//! Run on either platform with:
 //! cargo run --example tts_loop
 
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use avspeechsynthesizer::prelude::*;
+use learning_mandarin::Language;
+use learning_mandarin::speech::{SpeechEngine, SpeechNotice, SpeechSpeed, UtteranceId};
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
 struct Probe {
-    synth: SpeechSynthesizer,
-    events: Arc<Mutex<VecDeque<String>>>,
+    engine: SpeechEngine,
+    started_at: f64,
 }
 
 impl App for Probe {
     fn setup(&mut self, ctx: &mut Context) {
-        let waker = ctx.waker().expect("a live window has a waker");
-        let events = Arc::clone(&self.events);
-        self.synth.set_event_handler(move |event| {
-            let message = match event {
-                SpeechEvent::DidStart(_) => "start".to_owned(),
-                SpeechEvent::DidFinish(_) => "finish".to_owned(),
-                SpeechEvent::DidCancel(_) => "cancel".to_owned(),
-                SpeechEvent::WillSpeakMarker { marker, .. } => {
-                    format!("marker {:?}", marker.bookmark_name)
-                }
-                SpeechEvent::WillSpeakRangeOfSpeechString {
-                    character_range, ..
-                } => {
-                    format!("range {:?}", character_range)
-                }
-                _ => "other".to_owned(),
-            };
-            if let Ok(mut queue) = events.lock() {
-                queue.push_back(message);
-            }
-            waker.wake();
-        });
+        self.engine.install_handler(ctx.waker());
+        self.started_at = ctx.time;
 
-        let voice = SpeechSynthesisVoice::speech_voices()
-            .unwrap()
-            .into_iter()
-            .find(|voice| voice.name() == "Tingting" && voice.language() == "zh-CN")
-            .unwrap();
-        let ssml = "<speak><mark name=\"g1\"/><mark name=\"0\"/>今<mark name=\"1\"/>天<mark name=\"2\"/>我</speak>";
-        let utterance = SpeechUtterance::from_ssml(ssml)
-            .unwrap()
-            .with_voice(voice)
-            .with_rate(0.5)
-            .with_volume(0.0);
-        self.synth.speak(&utterance).unwrap();
+        let voice = self.engine.voices()[self.engine.default_voice_index()].clone();
+        if let Err(error) = self.engine.speak_column(
+            "今天",
+            SpeechSpeed::Normal,
+            &voice,
+            UtteranceId::new(1),
+            Language::Chinese,
+        ) {
+            eprintln!("speech failed to start: {error}");
+            ctx.host_commands.push(HostCommand::Close);
+        }
+        // If the backend's waker is broken, close with a diagnostic instead of
+        // leaving the probe window open forever.
+        ctx.request_repaint_after(Duration::from_secs(10));
     }
 
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
-        let events = {
-            let mut queue = self.events.lock().unwrap();
-            queue.drain(..).collect::<Vec<_>>()
-        };
-        for event in events {
-            println!("event: {event}");
-            if event == "finish" || event == "cancel" {
-                ctx.host_commands.push(HostCommand::Close);
+        let mut finished = false;
+        for notice in self.engine.drain_notices() {
+            match notice {
+                SpeechNotice::Finished { utterance } => {
+                    println!("event: finished {utterance:?}");
+                    finished = true;
+                }
             }
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        if finished {
+            ctx.host_commands.push(HostCommand::Close);
+        } else if ctx.time - self.started_at >= 9.0 {
+            eprintln!("timed out waiting for the speech-finished event");
+            ctx.host_commands.push(HostCommand::Close);
+        }
     }
 }
 
 fn main() -> Result<(), String> {
-    let events = Arc::new(Mutex::new(VecDeque::new()));
+    let engine = SpeechEngine::new()?;
+    println!(
+        "voices: {}; default: {}",
+        engine.voices().len(),
+        engine.voices()[engine.default_voice_index()].label(Language::English)
+    );
     let app = Probe {
-        synth: SpeechSynthesizer::new().map_err(|e| e.to_string())?,
-        events: Arc::clone(&events),
+        engine,
+        started_at: 0.0,
     };
     let options = Options {
         title: "TTS probe".into(),
-        visible: false,
+        visible: true,
         ..Default::default()
     };
-    let result = run(options, app);
-    let events = events.lock().unwrap();
-    println!("collected {} events: {:?}", events.len(), *events);
-    result
+    run(options, app)
 }

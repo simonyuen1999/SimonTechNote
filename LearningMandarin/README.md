@@ -2,10 +2,11 @@
 
 [English](#english) · [中文](#中文)
 
-> **Platform status / 平台狀態:** the macOS build is implemented. Windows is
-> documented but not yet ported. / macOS 版本已完成；Windows 版本已有移植文件，但尚未實作。
-> See [`WINDOWS.md`](WINDOWS.md) for the requirements, porting plan and Windows build
-> instructions. / 需求、移植計劃和 Windows 建置步驟見 [`WINDOWS.md`](WINDOWS.md)。
+> **Platform status / 平台狀態:** macOS and Windows are implemented. macOS uses
+> `AVSpeechSynthesizer`; Windows uses the local SAPI voice installed on the PC. /
+> macOS 和 Windows 均已實作；macOS 使用 `AVSpeechSynthesizer`，Windows 使用電腦本機的 SAPI 語音。
+> See [`WINDOWS.md`](WINDOWS.md) for the shared speech architecture, source layout and
+> platform build instructions. / 共用語音架構、原始碼結構和各平台建置步驟見 [`WINDOWS.md`](WINDOWS.md)。
 > Coding agents should start with [`AGENTS.md`](AGENTS.md). /
 > 建議 AI agent 先閱讀 [`AGENTS.md`](AGENTS.md)。
 >
@@ -14,14 +15,14 @@
 
 ## English
 
-A small macOS GUI app built with Rust and
+A small Rust GUI app built with
 [rust-glass](https://github.com/MasterKPG/rust-glass). The interface can be switched
 between **Traditional Chinese (繁體中文)** and **English**, and between **Light** and
 **Dark** appearance. Paste a Chinese/English sentence and it lays the sentence out as
 twelve-column tables: Pinyin with its tone mark on top (for Chinese), the Chinese
 character or whole English word in the middle, and the tone contour underneath (for
 Chinese). Punctuation sits in the gaps between columns and never takes a column of
-its own.
+its own. It builds and runs on macOS and Windows.
 
 ### What it does
 
@@ -63,13 +64,13 @@ its own.
   position stay still either way; there is no automatic scrolling during playback.
   The status line keeps its height even when empty, so the table does not jump when
   playback starts or stops.
-- Choose any Mandarin voice available on the Mac, and choose **慢 / 正常 / 快**.
+- Choose any available Mandarin system voice, and choose **慢 / 正常 / 快**.
 - **Language / 語言:** switch the whole interface, including voice labels, status
   messages, errors and the window title, between Traditional Chinese and English.
 - **Appearance / 外觀:** switch between **Light / 淺色** and **Dark / 深色**,
   including the table colours and window theme. The app starts in **Dark**.
 - **No save/load** and no network access in this version. Speech is produced by the
-  Mac's built-in system voices, so there is no paid service or subscription.
+  current system's built-in voices, so there is no paid service or subscription.
 
 ### Running it on macOS
 
@@ -111,13 +112,48 @@ The bundle's `Info.plist` already contains an
 `NSMicrophoneUsageDescription` string, ready for the microphone work described below.
 It does not request microphone access in this version.
 
-### Windows
+### Running it on Windows
 
-The current source is **not yet buildable on Windows**. The UI/parser code is
-portable, but speech uses macOS `AVSpeechSynthesizer` and the release packaging is a
-macOS `.app` bundle. See [`WINDOWS.md`](WINDOWS.md) for the full product
-requirements, the per-platform speech architecture, and the Windows build and test
-steps. Coding agents should read [`AGENTS.md`](AGENTS.md) first.
+Requirements:
+
+- 64-bit Windows 10 or 11 with working Vulkan or DirectX 12 graphics drivers
+- Rust stable with the MSVC toolchain (Rust 1.90 or later)
+- Visual Studio Build Tools with the **Desktop development with C++** workload and the
+  Windows 11 SDK
+- at least one installed local Mandarin SAPI voice (`zh-CN` or `zh-TW`), for example
+  Microsoft Huihui Desktop
+
+From this directory in PowerShell:
+
+```powershell
+cargo run --release
+cargo test
+cargo build --release
+```
+
+To build and copy the release executable into a local package folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1
+```
+
+The executable is `target\release\LearningMandarin.exe`; the packaging script copies it
+to `dist\LearningMandarin-windows\LearningMandarin.exe`. No `.app` bundle, `Info.plist`,
+Swift compiler or `make-app.sh` is used on Windows. See [`WINDOWS.md`](WINDOWS.md) for
+the speech architecture, the real-speech tests and the full Windows checklist.
+
+If the project directory was created inside a Low-integrity Windows sandbox, its
+executables inherit that label and SAPI cannot reach the speakers (error
+`0x8004503A`). The packaging script detects that label and resets both built
+executables to normal (Medium) integrity, so launch the packaged copy after running it.
+
+The real-speech tests are ignored by the ordinary test run because they need an audible
+desktop and a Mandarin voice. They cover all three speeds, natural sentences,
+per-column Sync Cursor playback, Stop and English words:
+
+```powershell
+cargo test -- --ignored --test-threads=1 --nocapture
+```
 
 ### Language and appearance
 
@@ -173,7 +209,7 @@ stays `普通話聲調`.
 - Tables fill continuously across sentence boundaries; sentence boundaries affect
   sentence playback, not table wrapping.
 
-### Voices on this Mac
+### Voices on macOS
 
 The Voice menu (`語音` / `Voice`) lists the system voices whose language is `zh-CN` or
 `zh-TW`. The labels switch with the interface language (`女聲` / `男聲`, `表情豐富`,
@@ -199,6 +235,19 @@ not included in this version.
 
 There is no paid TonePerfect subscription or cloud TTS here. Only local macOS speech
 synthesis is used.
+
+### Voices on Windows
+
+The Windows backend enumerates the local SAPI desktop voices and lists only `zh-CN` and
+`zh-TW` voices. The default preference is a Mainland Chinese (`zh-CN`) voice. On the
+Windows test machine the list contains **Microsoft Huihui Desktop** (`zh-CN`, female).
+Microsoft Tracy Desktop is `zh-HK`, so it is not included by the current voice-language
+contract. Voice names vary by Windows version and installed language components; the
+app lists what SAPI provides instead of hard-coding a voice name.
+
+Windows uses the local SAPI engine, with Slow / Normal / Fast mapped to its rate
+settings. Speech stays on the PC. English words use the selected Mandarin voice, as on
+macOS.
 
 ### Microphone and the next version
 
@@ -243,7 +292,7 @@ Audio would stay local. Nothing in the current app sends data anywhere.
 cargo test                      # token, tone, punctuation, SSML and cursor tests
 cargo run --example preview -- "今天，我跟朋友出去玩。" /tmp/preview.ppm   # dark is the default
 cargo run --example preview -- "Hello, world! I love 你。" /tmp/preview-en.ppm en dark
-cargo run --example tts_loop    # verifies AVSpeech events reach the window loop
+cargo run --example tts_loop    # verifies speech-finished events reach the window loop
 ```
 
 No preview screenshots are checked into Git. Use the commands above (or your own
@@ -258,9 +307,12 @@ These local build/generated outputs are listed in `.gitignore`:
 
 - `src/pinyin.rs` — Simplified/Traditional handling, contextual Pinyin, tones,
   Chinese/English tokenisation, punctuation gaps and sentence boundaries.
-- `src/speech.rs` — system TTS, voice enumeration, SSML prosody and one-utterance
-  playback per column (plus the natural whole-sentence SSML path for Sync Cursor
-  OFF).
+- `src/speech/mod.rs` — shared speech API, voice labels, utterance ids, notice queue and
+  natural-sentence text assembly.
+- `src/speech/macos.rs` — Apple speech backend, voice enumeration, SSML prosody and
+  per-column or natural-sentence playback.
+- `src/speech/windows.rs` — local SAPI backend, voice enumeration, rate mapping, finish
+  events, Stop and per-column or natural-sentence playback.
 - `src/lib.rs` — the rust-glass UI, table drawing, gap punctuation, highlighting and
   controls.
 - `src/main.rs` — thin entry point.
@@ -268,13 +320,16 @@ These local build/generated outputs are listed in `.gitignore`:
   preview image; requires Python 3 with Pillow and `iconutil`.
 - `scripts/make-app.sh` — builds the release binary and macOS app bundle; regenerates
   the icon first if it is missing.
+- `scripts/build-windows.ps1` — builds the release executable and copies it into
+  `dist\LearningMandarin-windows\`.
 
 ## 中文
 
-這個小型 macOS 圖形介面應用程式以 Rust 和
+這個小型 Rust 圖形介面應用程式以 Rust 和
 [rust-glass](https://github.com/MasterKPG/rust-glass) 製作。介面可在**繁體中文**與
 **English** 之間切換，外觀可在**淺色**與**深色**之間切換。貼上中英文句子後，程式會以每表
 十二欄排版：中文欄由上至下顯示拼音與聲調符號、中文字、聲調輪廓；英文詞整詞佔一欄。
+程式可在 macOS 和 Windows 建置及執行。
 標點放在欄與欄之間的間隙，不會佔用欄位。
 
 ### 功能
@@ -305,7 +360,7 @@ These local build/generated outputs are listed in `.gitignore`:
 - 同步游標開啟時，播放期間游標就是移動中的反白欄；關閉時游標停在目前欄位。無論開啟
   或關閉，表格和捲動位置都保持不動；播放期間不會自動捲動。狀態列永遠保留高度，因此
   狀態文字出現或消失時，表格不會跳動。
-- 可選用 Mac 上任何普通話語音，並選擇**慢 / 正常 / 快**。
+- 可選用系統提供的普通話語音，並選擇**慢 / 正常 / 快**。
 - **語言 / Language：** 在繁體中文和 English 之間切換整個介面，包括語音標籤、狀態訊息、
   錯誤訊息和視窗標題。
 - **外觀 / Appearance：** 在**淺色 / Light**與**深色 / Dark**之間切換，包括表格配色和
@@ -349,12 +404,40 @@ open "dist/LearningMandarin.app"
 套件的 `Info.plist` 已包含 `NSMicrophoneUsageDescription`，為未來版本的麥克風功能預先
 準備；這個版本不會要求麥克風權限。
 
-### Windows
+### 在 Windows 執行
 
-目前原始碼**尚不能在 Windows 上建置**。介面和解析程式碼可以移植，但語音使用 macOS 的
-`AVSpeechSynthesizer`，發佈包裝則是 macOS `.app`。完整的產品需求、各平台語音架構、
-Windows 建置與測試步驟見 [`WINDOWS.md`](WINDOWS.md)。建議 AI agent 先閱讀
-[`AGENTS.md`](AGENTS.md)。
+需求：
+
+- 64 位元 Windows 10 或 11，並有可用的 Vulkan 或 DirectX 12 圖形驅動程式
+- Rust stable 與 MSVC 工具鏈（Rust 1.90 或更新版本）
+- 已安裝 **Desktop development with C++** 工作負載及 Windows 11 SDK 的 Visual Studio
+  Build Tools
+- 至少一個本機普通話 SAPI 語音（`zh-CN` 或 `zh-TW`），例如 Microsoft Huihui Desktop
+
+在本目錄的 PowerShell 執行：
+
+```powershell
+cargo run --release
+cargo test
+cargo build --release
+```
+
+建置並把 release 執行檔複製到本機封裝資料夾：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1
+```
+
+執行檔是 `target\release\LearningMandarin.exe`；封裝指令碼會把它複製到
+`dist\LearningMandarin-windows\LearningMandarin.exe`。Windows 不需要 `.app`、`Info.plist`、
+Swift 編譯器或 `make-app.sh`。完整語音架構、真實語音測試及 Windows 檢查清單見
+[`WINDOWS.md`](WINDOWS.md)。（原文以英文撰寫。）
+
+真實語音測試需要可播放聲音的桌面及普通話語音，因此一般測試不會執行：
+
+```powershell
+cargo test -- --ignored --test-threads=1 --nocapture
+```
 
 ### 語言與外觀
 
@@ -393,7 +476,7 @@ Windows 建置與測試步驟見 [`WINDOWS.md`](WINDOWS.md)。建議 AI agent �
 - 標點會放入間隙。連續很長的標點（例如 `……` 或 `?!`）會縮小以保持於間隙內。
 - 各表會跨句子連續填滿；句子界線只影響句子播放，不影響表格換行。
 
-### 這部 Mac 上的語音
+### macOS 的語音
 
 `語音` / `Voice` 選單列出語言為 `zh-CN` 或 `zh-TW` 的系統語音。標籤會隨介面語言切換
 （中文顯示 `女聲` / `男聲` / `表情豐富`，English 顯示 `Female` / `Male` / `Expressive`
@@ -413,6 +496,16 @@ Windows 建置與測試步驟見 [`WINDOWS.md`](WINDOWS.md)。建議 AI agent �
 沒有另設英文語音選單。
 
 本程式不使用付費的 TonePerfect 服務或雲端 TTS，只使用本機的 macOS 語音合成。
+
+### Windows 的語音
+
+Windows 後端透過 SAPI 列舉本機桌面語音，只列出 `zh-CN` 和 `zh-TW` 語音，預設優先
+選擇中國大陸普通話（`zh-CN`）語音。測試電腦的清單包括 **Microsoft Huihui Desktop**
+（`zh-CN`，女聲）。Microsoft Tracy Desktop 屬於 `zh-HK`，按目前的語音語言規格不會列出。
+語音名稱會因 Windows 版本和已安裝的語言元件而不同；程式不會寫死語音名稱。
+
+Windows 使用本機 SAPI 引擎，慢／正常／快對應 SAPI 的速率設定。語音只在本機處理。
+英文詞和 macOS 一樣由目前選取的普通話語音朗讀。
 
 ### 麥克風與後續版本
 
@@ -448,7 +541,7 @@ Windows 建置與測試步驟見 [`WINDOWS.md`](WINDOWS.md)。建議 AI agent �
 cargo test                      # 權杖、聲調、標點、SSML 和游標測試
 cargo run --example preview -- "今天，我跟朋友出去玩。" /tmp/preview.ppm   # 預設深色
 cargo run --example preview -- "Hello, world! I love 你。" /tmp/preview-en.ppm en dark
-cargo run --example tts_loop    # 驗證 AVSpeech 事件能送達視窗事件迴圈
+cargo run --example tts_loop    # 驗證語音完成事件能送達視窗事件迴圈
 ```
 
 專案不儲存預覽截圖；可用上面的指令（或自訂輸出路徑）重新產生。
@@ -461,11 +554,15 @@ cargo run --example tts_loop    # 驗證 AVSpeech 事件能送達視窗事件迴
   產生的應用程式圖示檔案
 
 - `src/pinyin.rs` — 簡繁處理、上下文拼音、聲調、中英文分詞、標點間隙和句子界線。
-- `src/speech.rs` — 系統 TTS、語音列舉、SSML 韻律，以及逐欄單段播放（另有同步游標關閉
-  時的自然整句 SSML 路徑）。
+- `src/speech/mod.rs` — 共用語音 API、語音標籤、話語 ID、通知佇列及自然整句文字組合。
+- `src/speech/macos.rs` — Apple 語音後端、語音列舉、SSML 韻律，以及逐欄或自然整句播放。
+- `src/speech/windows.rs` — 本機 SAPI 後端、語音列舉、速率對應、完成事件、停止，以及
+  逐欄或自然整句播放。
 - `src/lib.rs` — rust-glass 介面、表格繪製、間隙標點、反白和各種控制項。
 - `src/main.rs` — 精簡入口。
 - `scripts/make_icon.py` — 重新產生 iconset、`assets/AppIcon.icns` 和預覽圖；需要
   Python 3 與 Pillow，以及 `iconutil`。
 - `scripts/make-app.sh` — 建置 release 執行檔和 macOS 應用程式套件；若圖示不存在會先
   自動重新產生。
+- `scripts/build-windows.ps1` — 建置 release 執行檔，並複製到
+  `dist\LearningMandarin-windows\`。
