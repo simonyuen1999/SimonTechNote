@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>three.js — rotating cube</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
+    #error {
+      display: none; position: fixed; inset: 0; z-index: 10; padding: 24px;
+      margin: 0; overflow: auto; white-space: pre-wrap;
+      font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace;
+      color: #ffb4b4; background: #1a0000;
+    }
+  </style>
+</head>
+<body>
+  <pre id="error"></pre>
+
+  <script type="module">
+    // No CDN, no import map: three.js is loaded from the local vendor/ folder,
+    // so the page works offline and regardless of CDN reachability.
+    (async () => {
+      const showError = (err) => {
+        const el = document.getElementById('error');
+        el.style.display = 'block';
+        el.textContent = 'Failed to start three.js:\n\n' + (err && err.stack ? err.stack : String(err));
+        console.error(err);
+      };
+
+      let THREE;
+      try {
+        THREE = await import('./vendor/three.module.js');
+      } catch (err) {
+        showError(err);
+        return;
+      }
+
+      try {
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.body.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x14181c);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 3;
+
+        const cube = new THREE.Mesh(
+          new THREE.BoxGeometry(),
+          new THREE.MeshStandardMaterial({ color: 0x44aa88 })
+        );
+        scene.add(cube);
+
+        // A light at the default position (0,1,0) shines straight down, so the
+        // face toward the camera gets no light and renders black. Add ambient
+        // fill and move the key light up-front-right so the cube is visible.
+        const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
+        keyLight.position.set(3, 4, 5);
+        scene.add(keyLight, new THREE.AmbientLight(0xffffff, 0.5));
+
+        renderer.setAnimationLoop(() => {
+          cube.rotation.y += 0.01;
+          renderer.render(scene, camera);
+        });
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      } catch (err) {
+        showError(err);
+      }
+    })();
+  </script>
+</body>
+</html>
