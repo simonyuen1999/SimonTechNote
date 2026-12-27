@@ -22,10 +22,10 @@ func isPrime(number int) bool {
 }
 
 func main() {
-	fmt.Print("Prime numbers from 1 to 100:\n")
+	fmt.Print("Prime numbers from 1 to 5000:\n")
 
 	first := true
-	for number := 1; number <= 100; number++ {
+	for number := 1; number <= 5000; number++ {
 		if isPrime(number) {
 			if !first {
 				fmt.Print(" ")

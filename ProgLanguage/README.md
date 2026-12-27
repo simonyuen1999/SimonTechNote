@@ -1,22 +1,63 @@
-# Prime Numbers 1–100: Python, PyPy, C, Rust, and Go
+# Prime Numbers 1–5000: Python, PyPy, C, Rust, Go, TypeScript, and Blood
 
-A small multi-language project that prints every prime number from 1 to 100.
-It is also a compact comparison of Python implementations and compiled
-languages.
+A small multi-language project that prints every prime number from 1 to 5000.
+It is also a compact comparison of Python implementations, compiled languages,
+TypeScript running on Node.js, and Blood.
 
 The original request said “primary number”; this project interprets that as
 **prime number**.
 
-Last verified: **2026-12-03** on **macOS 27.2.1 (arm64 / Apple Silicon)**.
+## Experiment environment
+
+- **Machine:** Apple Mac M1 (arm64), macOS 27.2.1 (build 26B131)
+- **Experiment date and time:** 2026-12-27 10:47:18 EST (America/Toronto)
+- **Timing method:** shell `time` builtin, one run per program; raw values are
+  in [`status.html`](status.html)
+
+| Toolchain | Version |
+|---|---|
+| C compiler | Apple clang 21.0.0 (clang-2100.4.1.1) |
+| Rust | rustc 1.100.0 (0ef1bc386 2026-11-09) |
+| Go | go1.27.3 darwin/arm64 |
+| Blood | 0.0.25 (store vintage #e480e909) |
+| CPython | 3.14.7 |
+| PyPy | 8.1.1, implementing Python 3.12.15 |
+| Node.js | 24.12.0 |
+| TypeScript compiler (`tsc`) | 7.0.2 |
+| Bash | 3.2.57(1)-release |
+
+### Ordering observed in the experiment
+
+- **Native executable size and speed:** **C, Blood, Rust, Go** (best/smallest
+  to worst/largest). The sizes are strictly ordered; C and Blood tied at
+  0.003 s real time in the saved run.
+- **Interpreted implementations:** **CPython, PyPy, TypeScript** — CPython is
+  fastest, PyPy is slower, and TypeScript is slowest. This ordering is by CPU
+  time (`user + sys`); single-run wall-clock times can be noisier.
+
+Recorded native executable sizes:
+
+| Implementation | Size |
+|---|---:|
+| C | 33,520 B |
+| Blood | 186,217 B |
+| Rust | 471,800 B |
+| Go | 2,413,202 B |
+
+The experiment's generated executables and temporary files were removed with
+`./run_all.sh --clean`; `status.html` is kept as the raw record.
 
 ## Expected output
 
 Every implementation produces the same result:
 
 ```text
-Prime numbers from 1 to 100:
-2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97
+Prime numbers from 1 to 5000:
+2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97 101 103 107 109 113 127 131 137 139 149 151 157 163 167 173 179 181 191 193 197 199 211 223 227 229 233 239 241 251 257 263 269 271 277 281 283 293 307 311 313 317 331 337 347 349 353 359 367 373 379 383 389 397 401 409 419 421 431 433 439 443 449 457 461 463 467 479 487 491 499 503 509 521 523 541 547 557 563 569 571 577 587 593 599 601 607 613 617 619 631 641 643 647 653 659 661 673 677 683 691 701 709 719 727 733 739 743 751 757 761 769 773 787 797 809 811 821 823 827 829 839 853 857 859 863 877 881 883 887 907 911 919 929 937 941 947 953 967 971 977 983 991 997 1009 1013 1019 1021 1031 1033 1039 1049 1051 1061 1063 1069 1087 1091 1093 1097 1103 1109 1117 1123 1129 1151 1153 1163 1171 1181 1187 1193 1201 1213 1217 1223 1229 1231 1237 1249 1259 1277 1279 1283 1289 1291 1297 1301 1303 1307 1319 1321 1327 1361 1367 1373 1381 1399 1409 1423 1427 1429 1433 1439 1447 1451 1453 1459 1471 1481 1483 1487 1489 1493 1499 1511 1523 1531 1543 1549 1553 1559 1567 1571 1579 1583 1597 1601 1607 1609 1613 1619 1621 1627 1637 1657 1663 1667 1669 1693 1697 1699 1709 1721 1723 1733 1741 1747 1753 1759 1777 1783 1787 1789 1801 1811 1823 1831 1847 1861 1867 1871 1873 1877 1879 1889 1901 1907 1913 1931 1933 1949 1951 1973 1979 1987 1993 1997 1999 2003 2011 2017 2027 2029 2039 2053 2063 2069 2081 2083 2087 2089 2099 2111 2113 2129 2131 2137 2141 2143 2153 2161 2179 2203 2207 2213 2221 2237 2239 2243 2251 2267 2269 2273 2281 2287 2293 2297 2309 2311 2333 2339 2341 2347 2351 2357 2371 2377 2381 2383 2389 2393 2399 2411 2417 2423 2437 2441 2447 2459 2467 2473 2477 2503 2521 2531 2539 2543 2549 2551 2557 2579 2591 2593 2609 2617 2621 2633 2647 2657 2659 2663 2671 2677 2683 2687 2689 2693 2699 2707 2711 2713 2719 2729 2731 2741 2749 2753 2767 2777 2789 2791 2797 2801 2803 2819 2833 2837 2843 2851 2857 2861 2879 2887 2897 2903 2909 2917 2927 2939 2953 2957 2963 2969 2971 2999 3001 3011 3019 3023 3037 3041 3049 3061 3067 3079 3083 3089 3109 3119 3121 3137 3163 3167 3169 3181 3187 3191 3203 3209 3217 3221 3229 3251 3253 3257 3259 3271 3299 3301 3307 3313 3319 3323 3329 3331 3343 3347 3359 3361 3371 3373 3389 3391 3407 3413 3433 3449 3457 3461 3463 3467 3469 3491 3499 3511 3517 3527 3529 3533 3539 3541 3547 3557 3559 3571 3581 3583 3593 3607 3613 3617 3623 3631 3637 3643 3659 3671 3673 3677 3691 3697 3701 3709 3719 3727 3733 3739 3761 3767 3769 3779 3793 3797 3803 3821 3823 3833 3847 3851 3853 3863 3877 3881 3889 3907 3911 3917 3919 3923 3929 3931 3943 3947 3967 3989 4001 4003 4007 4013 4019 4021 4027 4049 4051 4057 4073 4079 4091 4093 4099 4111 4127 4129 4133 4139 4153 4157 4159 4177 4201 4211 4217 4219 4229 4231 4241 4243 4253 4259 4261 4271 4273 4283 4289 4297 4327 4337 4339 4349 4357 4363 4373 4391 4397 4409 4421 4423 4441 4447 4451 4457 4463 4481 4483 4493 4507 4513 4517 4519 4523 4547 4549 4561 4567 4583 4591 4597 4603 4621 4637 4639 4643 4649 4651 4657 4663 4673 4679 4691 4703 4721 4723 4729 4733 4751 4759 4783 4787 4789 4793 4799 4801 4813 4817 4831 4861 4871 4877 4889 4903 4909 4919 4931 4933 4937 4943 4951 4957 4967 4969 4973 4987 4993 4999
 ```
+
+The source and executable names keep the historical `1_to_100` suffix; the
+programs now compute primes from 1 to 5000 (669 primes).
 
 ## Files
 
@@ -28,6 +69,11 @@ Prime numbers from 1 to 100:
 | [`primes_1_to_100.c`](primes_1_to_100.c) | C17 source |
 | [`primes_1_to_100.rs`](primes_1_to_100.rs) | Rust source |
 | [`primes_1_to_100.go`](primes_1_to_100.go) | Go source |
+| [`primes_1_to_100.ts`](primes_1_to_100.ts) | TypeScript source; executed by Node.js |
+| [`blood_primes/main.blood`](blood_primes/main.blood) | Blood source |
+| [`blood_primes/package.blood`](blood_primes/package.blood) | Blood package manifest |
+| [`run_all.sh`](run_all.sh) | Builds, times, and reports all implementations in `status.html` |
+| [`status.html`](status.html) | Generated build-size and timing status report |
 | [`primes_1_to_100.spec`](primes_1_to_100.spec) | Optional PyInstaller build specification |
 
 Build outputs use these names:
@@ -37,6 +83,7 @@ Build outputs use these names:
 | `primes_1_to_100` | C |
 | `primes_1_to_100_rust` | Rust |
 | `primes_1_to_100_go` | Go |
+| `blood_primes/blood_primes` | Blood |
 
 The native binaries are platform-specific. The versions built during this
 exercise were **Mach-O 64-bit arm64** executables, so they run on macOS on
@@ -48,9 +95,10 @@ These names are not all the same kind of thing:
 
 | Layer | Items |
 |---|---|
-| **Languages** | Python, C, Rust, Go |
+| **Languages** | Python, C, Rust, Go, TypeScript, Blood |
 | **Python implementations** | CPython, PyPy |
 | **Meta-language / toolchain** | RPython |
+| **JavaScript runtime** | Node.js (V8) |
 
 - **Python** is the language.
 - **CPython** is the reference implementation, written mainly in C.
@@ -87,6 +135,19 @@ rustc --edition 2021 -O \
 # Go
 go build -trimpath -o primes_1_to_100_go primes_1_to_100.go
 ./primes_1_to_100_go
+
+# TypeScript (Node.js 24 runs .ts directly)
+node primes_1_to_100.ts
+
+# Blood
+(cd blood_primes && blood test)
+(cd blood_primes && blood run)
+
+# Build, time, and report every implementation in status.html
+./run_all.sh
+
+# Remove generated executables and temporary files
+./run_all.sh --clean
 ```
 
 ## Toolchain installation on macOS
@@ -103,6 +164,9 @@ are generally fine, but record the versions you use.
 | PyPy | 8.1.1, implementing Python 3.12.15 | `brew install pypy3` |
 | Rust | 1.100.0 | `rustup` (recommended) or `brew install rust` |
 | Go | 1.27.3 | `brew install go` |
+| Node.js | 24.12.0 | `nvm` (recommended) or `brew install node` |
+| TypeScript compiler (`tsc`) | 7.0.2 | `npm install -g typescript` |
+| Blood | 0.0.25 | Installer from the Blood project (see [Blood](#blood)) |
 
 ### Xcode Command Line Tools
 
@@ -354,9 +418,9 @@ PYPYLOG=jit-summary:/tmp/pypy-jit.log pypy3 primes_1_to_100.py
 PYPYLOG=jit-log-opt:/tmp/pypy-jit.log pypy3 primes_1_to_100.py
 ```
 
-`PYPYLOG` logs JIT traces and summaries, not generated C source. The tiny
-1–100 prime program may not run long enough to trigger JIT compilation; use a
-longer loop for JIT experiments.
+`PYPYLOG` logs JIT traces and summaries, not generated C source. The
+1–5000 prime program may still not run long enough to trigger JIT compilation;
+use a longer loop for JIT experiments.
 
 ## Tkinter and PyPy
 
@@ -497,6 +561,167 @@ GOOS=linux GOARCH=amd64 \
   go build -trimpath -o primes_1_to_100_linux primes_1_to_100.go
 ```
 
+## TypeScript
+
+Source: [`primes_1_to_100.ts`](primes_1_to_100.ts)
+
+TypeScript is a statically typed superset of JavaScript. Node.js provides the
+runtime; the TypeScript compiler (`tsc`) checks types. Recent Node.js versions
+can also execute type-annotated `.ts` files directly by stripping the type
+annotations.
+
+### Run
+
+Node.js 24 runs the source directly, with no separate compile step:
+
+```bash
+node primes_1_to_100.ts
+```
+
+The source uses only erasable type syntax, so Node.js creates no build output.
+
+### Type-check
+
+```bash
+tsc --noEmit --strict --target es2022 primes_1_to_100.ts
+```
+
+This checks the program's types without emitting JavaScript.
+
+### Compile and run the JavaScript
+
+For runtimes that do not execute `.ts` files directly, compile first:
+
+```bash
+tsc --target es2022 --outDir /tmp/tsbuild primes_1_to_100.ts
+node /tmp/tsbuild/primes_1_to_100.js
+```
+
+### Notes
+
+- Type annotations are removed at compile time or by Node.js type stripping;
+  they do not change runtime behavior.
+- Node.js uses V8 with a garbage collector, so performance is JavaScript-class,
+  not native machine-code speed.
+- For older Node.js versions, use the compile-and-run path above or a loader
+  such as `tsx`.
+- Pin or document the Node.js version: `.ts` execution support and type
+  stripping behavior differ between releases.
+
+## Blood
+
+Source: [`blood_primes/main.blood`](blood_primes/main.blood)
+Manifest: [`blood_primes/package.blood`](blood_primes/package.blood)
+
+Blood is a statically typed, systems-oriented language with ownership and
+borrowing, explicit `needs` effect rows and `fails` error rows, and
+ahead-of-time native compilation. It is pre-alpha (0.0.25 verified here), so
+syntax, standard library APIs, and toolchains may change between releases.
+
+The Blood implementation lives in a package directory, so it differs from the
+single-file C, Go, Rust, Python, and TypeScript programs:
+
+```text
+blood_primes/
+├── package.blood   # package name and entry point
+└── main.blood      # is_prime, primes_up_to, main, and tests
+```
+
+### Install
+
+Blood 0.0.25 was verified on macOS arm64 with Apple Clang 21.0.0. It requires
+Clang 16+ (`$BLOOD_CC` selects a compiler). The installer puts `blood` and its
+standard-library store together under `~/.blood`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh -o install.sh
+sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+blood --version
+```
+
+### Check, lint, and test
+
+From this directory:
+
+```bash
+cd blood_primes
+blood check
+blood lint
+blood test
+```
+
+### Run
+
+```bash
+blood run
+```
+
+### Build and run the native binary
+
+```bash
+blood build
+./blood_primes
+```
+
+`blood build` produces the `blood_primes` executable inside the package
+directory; the package's `.gitignore` excludes it.
+
+## Build, timing, and status report (`run_all.sh`)
+
+[`run_all.sh`](run_all.sh) automates the whole comparison from this directory:
+
+```bash
+./run_all.sh
+```
+
+It builds the compiled programs, runs every implementation under the shell
+`time` builtin, and writes [`status.html`](status.html). The report records:
+
+- build status for each compiled program,
+- native executable size (interpreted programs show their script size instead),
+- `real`, `user`, and `sys` seconds from `time`, plus `CPU = user + sys`,
+- whether stdout matches the expected prime list,
+- toolchain versions, host, and generation time.
+
+Commands used by the script:
+
+| Implementation | Build / run command |
+|---|---|
+| C | `cc -std=c17 -Wall -Wextra -Wpedantic -O2 ...` |
+| Rust | `rustc --edition 2021 -O ...` |
+| Go | `go build -trimpath ...` |
+| Blood | `blood build` in `blood_primes/` |
+| CPython | `python3 primes_1_to_100.py` |
+| PyPy | `pypy3 primes_1_to_100.py` |
+| TypeScript | `node primes_1_to_100.ts` |
+
+The generated executables use these names:
+
+| Executable | Built from |
+|---|---|
+| `primes_1_to_100` | C |
+| `primes_1_to_100_rust` | Rust |
+| `primes_1_to_100_go` | Go |
+| `blood_primes/blood_primes` | Blood |
+
+Each program is timed once; the `time` values include process startup and
+are not a rigorous benchmark. The script exits non-zero if any program fails
+to build or does not produce the expected output, but it still writes the
+report. Command paths can be overridden through the environment variables
+`CC`, `RUSTC`, `GO`, `BLOOD_BIN`, `PYTHON`, `PYPY`, and `NODE`.
+
+### Clean
+
+```bash
+./run_all.sh --clean
+```
+
+This removes the generated C, Rust, Go, and Blood executables, the Blood
+package's `.blood` build directory, Python cache directories, and the
+temporary timing files; they can all be regenerated by running the script
+again. `status.html` is kept.
+
 ## Comparison
 
 | Name | What it is | Memory management | Execution / performance | Concurrency | Typical use |
@@ -508,6 +733,8 @@ GOOS=linux GOARCH=amd64 \
 | **C** | Minimal systems language | Manual (`malloc`/`free`) | Compiled native code; fastest and most predictable | C11 threads/atomics, pthreads; manual | OS, embedded, libraries, FFI |
 | **Rust** | Systems language with ownership | Ownership/borrowing, no GC | LLVM native code; broadly C-level performance | Native threads, async, compile-time `Send`/`Sync` | Systems, CLI, WebAssembly, services |
 | **Go** | Statically typed, GC’d language | Garbage collected | Compiled native code; fast builds | Goroutines and channels | Cloud services, APIs, DevOps |
+| **TypeScript** | Typed superset of JavaScript; compiles to JavaScript | Garbage collected by the JS runtime | JIT-compiled JavaScript (V8 in Node.js) | Event loop, `async`/`await`, worker threads | Web, Node.js services, tooling, typed application code |
+| **Blood** | Statically typed systems language (pre-alpha); explicit `needs`/`fails` rows | Ownership and borrowing; zero-RC buffers | Ahead-of-time compiled native code via Clang | Threads, channels, and tasks in `std` | Systems and application programming; experimental |
 
 ### Rough performance hierarchy
 
@@ -516,6 +743,11 @@ For tight numeric or systems code:
 ```text
 C ≈ Rust > Go > PyPy (after JIT warmup) > CPython
 ```
+
+For this specific 1–5000 prime experiment on the Mac M1, the observed native
+ordering was **C, Blood, Rust, Go**, and among interpreted runs **CPython**
+was faster than **PyPy**, with **TypeScript** slowest; see
+[Experiment environment](#experiment-environment).
 
 This is workload-dependent:
 
@@ -583,8 +815,8 @@ Caveats:
   include experimental JIT work, narrowing the gap in some cases.
 
 PyPy startup on this machine was approximately 24 ms median, similar to
-CPython. The original 1–100 prime program is too short to show a meaningful
-JIT benefit.
+CPython. The 1–5000 prime program is still short enough that startup and JIT
+warmup dominate, so it does not show a meaningful JIT benefit.
 
 ## Packaging Python programs as executables
 
@@ -681,9 +913,21 @@ rustc --edition 2021 -O \
 
 go build -trimpath -o primes_1_to_100_go primes_1_to_100.go
 ./primes_1_to_100_go
+
+node primes_1_to_100.ts
+
+(cd blood_primes && blood test)
+(cd blood_primes && blood run)
 ```
 
 All of these commands should print the same prime list.
+
+To run the same checks through one script and regenerate the size/timing
+report:
+
+```bash
+./run_all.sh
+```
 
 ## Troubleshooting
 
@@ -770,3 +1014,59 @@ workaround.
 - [Go documentation](https://go.dev/doc/)
 - [Go downloads](https://go.dev/dl/)
 - [C17 standard overview](https://en.wikipedia.org/wiki/C17_(C_standard_revision))
+- [Blood repository](https://github.com/anomalyco/blood)
+
+## Appendix: What is PyPy, and how does it relate to CPython?
+
+**CPython** and **PyPy** are two implementations of the Python language, not
+two languages and not two names for the same runtime.
+
+- **Python** is the language: its syntax and behavior.
+- **CPython** is the reference implementation. It is written mainly in C,
+  executes Python bytecode, and is what you get when you type `python3` on
+  most systems. Recent CPython versions use an adaptive specializing
+  interpreter and include experimental JIT work.
+- **PyPy** is an alternative implementation. It is built with **RPython**
+  (a restricted subset of Python), and the RPython toolchain translates that
+  code to C. PyPy includes a meta-tracing JIT and a tracing garbage collector.
+
+### CPython vs. PyPy at a glance
+
+| | CPython | PyPy |
+|---|---|---|
+| Role | Reference implementation | Alternative implementation |
+| Implemented in | C | RPython, translated to C |
+| How code runs | Bytecode interpreter with adaptive specialization | Interpreter plus meta-tracing JIT |
+| Typical startup | Fast | Slower; the JIT needs warmup |
+| Long-running pure-Python loops | Baseline | Often much faster after warmup |
+| C extensions | Best compatibility | Partial compatibility |
+| Version on the experiment machine | 3.14.7 | 8.1.1, implementing Python 3.12.15 |
+| Tkinter on that machine | Available | Missing in Homebrew PyPy |
+| Typical use | Default for most Python work | Long-running CPU-bound pure-Python workloads |
+
+### Relationship and common misconceptions
+
+- **Same language, different runtime:** the same `primes_1_to_100.py` runs
+  under both `python3` and `pypy3` without modification.
+- PyPy does not need CPython installed to run a Python 3 script, and it is not
+  a separate language.
+- PyPy is not a CPython plugin or a fork; it is an independent implementation.
+- Running `pypy3 script.py` does **not** compile the script to C. The RPython
+  toolchain was used to build PyPy itself; your script is still interpreted
+  and JIT-compiled at runtime.
+- PyPy may lag behind CPython's newest language features, and C-extension
+  compatibility varies.
+- In the tiny 1–5000 prime experiment, CPython was faster than PyPy because
+  PyPy's startup and JIT-warmup cost outweighed the small calculation. The
+  PyPy JIT benchmark earlier in this README shows the opposite for a longer
+  CPU-bound loop.
+
+### Commands
+
+```bash
+python3 primes_1_to_100.py   # CPython
+pypy3 primes_1_to_100.py     # PyPy
+```
+
+For installation details, Tkinter notes, RPython details, and the JIT
+benchmark, see the sections earlier in this README.

@@ -20,10 +20,10 @@ fn is_prime(number: u32) -> bool {
 }
 
 fn main() {
-    print!("Prime numbers from 1 to 100:\n");
+    print!("Prime numbers from 1 to 5000:\n");
 
     let mut first = true;
-    for number in 1..=100 {
+    for number in 1..=5000 {
         if is_prime(number) {
             if !first {
                 print!(" ");

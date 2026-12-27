@@ -16,5 +16,8 @@ dist/
 .venv/
 venv/
 
+# Temporary files from run_all.sh
+/.primes_status_tmp/
+
 # macOS metadata
 .DS_Store

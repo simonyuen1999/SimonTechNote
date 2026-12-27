@@ -1,4 +1,4 @@
-"""Print all prime numbers from 1 to 100."""
+"""Print all prime numbers from 1 to 5000."""
 
 
 def is_prime(number: int) -> bool:
@@ -17,8 +17,8 @@ def is_prime(number: int) -> bool:
 
 
 def main() -> None:
-    primes = [number for number in range(1, 101) if is_prime(number)]
-    print("Prime numbers from 1 to 100:")
+    primes = [number for number in range(1, 5001) if is_prime(number)]
+    print("Prime numbers from 1 to 5000:")
     print(*primes)
 
 

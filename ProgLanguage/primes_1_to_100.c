@@ -23,10 +23,10 @@ static bool is_prime(int number)
 
 int main(void)
 {
-    printf("Prime numbers from 1 to 100:\n");
+    printf("Prime numbers from 1 to 5000:\n");
 
     bool first = true;
-    for (int number = 1; number <= 100; ++number) {
+    for (int number = 1; number <= 5000; ++number) {
         if (is_prime(number)) {
             if (!first) {
                 printf(" ");
